@@ -357,7 +357,7 @@ function card(m) {
       <div class="card-body">
         <h6 class="card-title">${escapeHtml(m.title)}</h6>
         <div class="card-meta">
-          <span class="year">${m.year}</span> · ${m.type === 'movie' ? 'Movie' : m.seasons + ' Seasons'} · <span class="rating">★ ${Number(m.rating || 0).toFixed(1)}</span>
+          <span class="year">${m.year}${m.end ? "–" + m.end : ""}</span> · ${m.type === 'movie' ? 'Movie' : m.seasons + ' Seasons'} · <span class="rating">★ ${Number(m.rating || 0).toFixed(1)}</span>
         </div>
         <div class="d-grid gap-2">
           <button class="btn btn-primary btn-sm" onclick="playMedia('${m.id}')">
