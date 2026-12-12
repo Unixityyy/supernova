@@ -12,8 +12,30 @@ let currentSort = 'title';
 let hevcWarningDismissed = localStorage.getItem(K('hevc_dismissed')) === 'true';
 let hevcTested = localStorage.getItem(K('hevc_tested')) === 'true';
 let currentPresence = null;
-let mediaCache = []; // fetched from backend
 let backendUrl = '';
+// CATALOG:START
+let mediaCache = [];
+// CATALOG:END
+const API = 'https://supernova.unixityyy.dev';
+
+async function api(path, body) {
+  const token = await getValidAccessToken();
+  if (!token) { doLogin(); throw new Error('Sign in first'); }
+  const res = await fetch(API + path, {
+    method: body ? 'POST' : 'GET',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: body && JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`Server responded ${res.status}`);
+  return res.json();
+}
+
+const TAGLINES = [
+  "Where stories go supernova 💥",
+  "Your personal cinema, burning bright",
+  "Curated explosions of narrative",
+  "Critical mass reached. Enjoy the show.",
+];
 
 const grid = document.getElementById('media-grid');
 const typeFilter = document.getElementById('typeFilter');
@@ -23,12 +45,7 @@ const taglineEl = document.getElementById('tagline');
 const statsEl = document.getElementById('stats');
 const authStatus = document.getElementById('auth-status');
 
-const TAGLINES = [
-  "Where stories go supernova 💥",
-  "Your personal cinema, burning bright",
-  "Curated explosions of narrative",
-  "Critical mass reached. Enjoy the show.",
-];
+let addMediaModal, playbackModal, playbackVideo, playbackTitle, playbackAuthRequired, playbackLoginBtn;
 
 function init() {
   taglineEl.textContent = TAGLINES[Math.floor(Math.random() * TAGLINES.length)];
@@ -42,9 +59,68 @@ function init() {
   typeFilter.onchange = () => { currentType = typeFilter.value; render(); };
   sortFilter.onchange = () => { currentSort = sortFilter.value; render(); };
 
-  checkHEVCSupport();
   initAuth();
   loadMedia();
+
+  const addModalEl = document.getElementById('addMediaModal');
+  const playModalEl = document.getElementById('playbackModal');
+  if (addModalEl) addMediaModal = new bootstrap.Modal(addModalEl);
+  if (playModalEl) {
+    playbackModal = new bootstrap.Modal(playModalEl);
+    playbackVideo = document.getElementById('playbackVideo');
+    playbackTitle = document.getElementById('playbackTitle');
+    playbackAuthRequired = document.getElementById('playbackAuthRequired');
+    playbackLoginBtn = document.getElementById('playbackLoginBtn');
+
+    playModalEl.addEventListener('hidden.bs.modal', () => {
+      playbackVideo.pause();
+      playbackVideo.src = '';
+      playbackAuthRequired.style.display = 'none';
+    });
+  }
+
+  const addForm = document.getElementById('addMediaForm');
+  const addType = document.getElementById('addType');
+  const addSeasonsGroup = document.getElementById('addSeasonsGroup');
+
+  addType.onchange = () => {
+    addSeasonsGroup.style.display = addType.value === 'show' ? 'block' : 'none';
+  };
+
+  addForm.onsubmit = async (e) => {
+    e.preventDefault();
+    const title = document.getElementById('addTitle').value.trim();
+    const type = addType.value;
+    const year = parseInt(document.getElementById('addYear').value) || 0;
+    const seasons = parseInt(document.getElementById('addSeasons').value) || 1;
+
+    if (!title) return alert('Title required');
+
+    try {
+      await api('/api/request', { title, type, year, seasons });
+      addMediaModal.hide();
+      addForm.reset();
+      addSeasonsGroup.style.display = 'none';
+      alert(`Request sent for "${title}"`);
+    } catch (err) {
+      alert('Failed to send request: ' + err.message);
+    }
+  };
+
+  document.getElementById('addMediaBtn').onclick = (e) => {
+    e.preventDefault();
+    addMediaModal.show();
+  };
+}
+
+async function loadMedia() {
+  render();
+  if (!(await getValidAccessToken())) return;
+  try {
+    const seen = new Set(await api('/api/watched'));
+    mediaCache.forEach(m => { m.watched = seen.has(m.id); });
+    render();
+  } catch (err) { console.error(err); }
 }
 
 async function initAuth() {
@@ -62,40 +138,6 @@ async function initAuth() {
 
   try { await initGR2(); } catch { /* not configured yet — Login will ask */ }
   updateAuthUI();
-}
-
-async function loadMedia() {
-  const cfg = await fetchConfig();
-  backendUrl = cfg.backendUrl || '';
-
-  // Try backend first, fall back to localStorage cache
-  let fetched = [];
-  if (backendUrl) {
-    try {
-      const r = await fetch(`${backendUrl}/api/media`, { cache: 'no-store' });
-      if (r.ok) fetched = (await r.json()).results || [];
-    } catch (e) {
-      console.warn('Backend unavailable, using cache:', e.message);
-    }
-  }
-
-  if (fetched.length) {
-    mediaCache = fetched;
-    localStorage.setItem(K('media_cache'), JSON.stringify(fetched));
-  } else {
-    const cached = localStorage.getItem(K('media_cache'));
-    mediaCache = cached ? JSON.parse(cached) : [];
-  }
-
-  render();
-}
-
-async function fetchConfig() {
-  try {
-    const r = await fetch('config.json', { cache: 'no-store' });
-    if (r.ok) return r.json();
-  } catch {}
-  return {};
 }
 
 async function updateAuthUI() {
@@ -161,8 +203,6 @@ window.doLogout = async () => {
   await logout();
   updateAuthUI();
 };
-
-// ===== HEVC =====
 
 function checkHEVCSupport() {
   if (hevcWarningDismissed) return;
@@ -252,9 +292,7 @@ function runHEVCTest() {
   document.body.appendChild(modal);
 
   const video = document.getElementById('hevc-test-video');
-  video.src = `${backendUrl || ''}/api/video/test`.replace(/\/+/, '/');
-  // Fall back to local sample if backend has no test video
-  if (!backendUrl) video.src = 'test/hevc-sample.mp4';
+  video.src = 'test/hevc-sample.mp4';
   video.addEventListener('error', hevcTestFailed);
   video.addEventListener('loadeddata', () => {
     if (video.videoWidth > 0) hevcTestSuccess();
@@ -296,8 +334,6 @@ window.dismissHEVCWarning = () => {
   hevcWarningDismissed = true;
 };
 
-// ===== Grid =====
-
 function getFiltered() {
   let m = [...mediaCache];
   if (currentType !== 'all') m = m.filter(x => x.type === currentType);
@@ -313,7 +349,6 @@ function getFiltered() {
 function card(m) {
   const col = document.createElement('div');
   col.className = 'col';
-  const videoUrl = backendUrl ? `${backendUrl}/api/video/${m.id}` : `#`;
   col.innerHTML = `
     <div class="card h-100 position-relative">
       ${m.watched ? '<span class="watched">✓ Watched</span>' : ''}
@@ -325,10 +360,10 @@ function card(m) {
           <span class="year">${m.year}</span> · ${m.type === 'movie' ? 'Movie' : m.seasons + ' Seasons'} · <span class="rating">★ ${Number(m.rating || 0).toFixed(1)}</span>
         </div>
         <div class="d-grid gap-2">
-          <a href="${escapeHtml(videoUrl)}" target="_blank" rel="noopener" class="btn btn-primary btn-sm">
+          <button class="btn btn-primary btn-sm" onclick="playMedia('${m.id}')">
             ${m.watched ? 'Rewatch' : m.type === 'movie' ? 'Watch Movie' : 'Watch Show'}
-          </a>
-          <button class="btn btn-outline-secondary btn-sm" onclick="toggleWatched(${m.id})">
+          </button>
+          <button class="btn btn-outline-secondary btn-sm" onclick="toggleWatched('${m.id}')">
             ${m.watched ? 'Unwatch' : 'Mark Watched'}
           </button>
         </div>
@@ -337,26 +372,6 @@ function card(m) {
   `;
   return col;
 }
-
-window.toggleWatched = async (id) => {
-  const m = mediaCache.find(x => x.id === id);
-  if (!m) return;
-
-  m.watched = !m.watched;
-  render();
-
-  currentPresence = buildPresence(m, m.watched ? 'finished' : 'watching', m.watched ? 100 : 0);
-
-  const token = await getValidAccessToken();
-  if (!token) {
-    updateAuthUI();
-    return;
-  }
-
-  const result = await sendPresence(currentPresence);
-  if (result?.status === 401) updateAuthUI();
-  else if (result?.status === 429 || result?.status === 503) console.warn(result.error);
-};
 
 function render() {
   const media = getFiltered();
@@ -373,28 +388,50 @@ function render() {
   statsEl.textContent = `${media.length} of ${total} (${movies} movies, ${shows} shows, ${watched} watched)${hideWatched ? ' · Watched hidden' : ''}`;
 }
 
-document.getElementById('addMediaBtn').onclick = async (e) => {
-  e.preventDefault();
-
-  const query = prompt('TMDB search (movie or show title):');
-  if (!query) return;
-
-  const type = prompt('Type — movie or show? (default movie)', 'movie') || 'movie';
-  const seasons = type === 'show' ? prompt('Seasons to import (comma-separated, e.g. 1,2,3):', '1') : '';
-
+async function loadVideo(m, season, episode) {
   try {
-    const r = await fetch(`${backendUrl}/api/import`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query, type, seasons: seasons ? seasons.split(',').map(s => parseInt(s.trim())) : [] }),
-    });
-    if (!r.ok) throw new Error(`Import failed: ${r.status}`);
-    const imported = await r.json();
-    alert(`Imported: ${imported.title} (${imported.type})`);
-    await loadMedia();
-  } catch (e) {
-    alert('Import failed: ' + e.message);
-  }
+    const r = await api('/api/play', { id: m.id, season, episode });
+    playbackVideo.replaceChildren();
+    if (r.subs) {
+      const t = document.createElement('track');
+      Object.assign(t, { kind: 'captions', label: 'CC', srclang: 'en', src: API + r.subs });
+      playbackVideo.appendChild(t);
+    }
+    playbackVideo.src = API + r.video;
+    currentPresence = buildPresence({ ...m, season, episode }, 'watching', 0);
+    sendPresence(currentPresence);
+  } catch (err) { alert('Could not play: ' + err.message); }
+}
+
+window.playMedia = async (id) => {
+  const m = mediaCache.find(x => x.id === id);
+  if (!m) return;
+  if (!(await getValidAccessToken())) return doLogin();
+  playbackTitle.textContent = m.title;
+  const picker = document.getElementById('episodePicker');
+  const seasonSel = document.getElementById('seasonSelect');
+  const epSel = document.getElementById('episodeSelect');
+  picker.style.display = m.type === 'show' ? 'flex' : 'none';
+  playbackModal.show();
+  if (m.type !== 'show') return loadVideo(m);
+  const play = () => loadVideo(m, +seasonSel.value, +epSel.value);
+  const fill = () => {
+    epSel.replaceChildren(...m.episodes[seasonSel.value].map(n => new Option(`Episode ${n}`, n)));
+    play();
+  };
+  seasonSel.replaceChildren(...Object.keys(m.episodes).sort((a, b) => a - b).map(n => new Option(`Season ${n}`, n)));
+  seasonSel.onchange = fill;
+  epSel.onchange = play;
+  fill();
+};
+
+window.toggleWatched = async (id) => {
+  const m = mediaCache.find(x => x.id === id);
+  if (!m) return;
+  try {
+    m.watched = (await api(`/api/media/${id}/watch`, {})).watched;
+    render();
+  } catch (err) { alert(err.message); }
 };
 
 init();
