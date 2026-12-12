@@ -14,7 +14,17 @@ let hevcTested = localStorage.getItem(K('hevc_tested')) === 'true';
 let currentPresence = null;
 let backendUrl = '';
 // CATALOG:START
-let mediaCache = [];
+let mediaCache = [
+ {
+  "id": "c1c4887472",
+  "type": "movie",
+  "title": "Backrooms",
+  "year": 2026,
+  "rating": 7.0,
+  "cover": "https://image.tmdb.org/t/p/w300/rhGx6E3qRNMgj3i5su2oukNHwIQ.jpg",
+  "tmdb_id": 1083381
+ }
+];
 // CATALOG:END
 const API = 'https://supernova.unixityyy.dev';
 
