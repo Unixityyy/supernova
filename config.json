@@ -1,0 +1,6 @@
+{
+  "gr2BaseUrl": "https://skibidi.railwaysoundsystem.co.uk",
+  "backendUrl": "https://supernova.unixityyy.dev",
+  "clientId": "supernova",
+  "scopes": "openid profile"
+}

@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <title>Supernova</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💥</text></svg>">
+  <link href="vendor/bootstrap.min.css" rel="stylesheet">
+  <link href="styles.css" rel="stylesheet">
+  <script src="noguardian.js"></script>
+</head>
+<body>
+  <nav class="mb-4"></nav>
+  <div id="auth-status" class="mb-3 d-flex justify-content-end gap-2"></div>
+
+  <div class="container py-4">
+    <header class="mb-4 text-center">
+      <h1>Supernova</h1>
+      <p class="tagline text-muted" id="tagline"></p>
+    </header>
+
+    <div class="d-flex justify-content-center gap-2 flex-wrap mb-4">
+      <select id="typeFilter" class="form-select form-select-sm" style="width: auto; min-width: 140px;">
+        <option value="all">All</option>
+        <option value="movie">Movies</option>
+        <option value="show">Shows</option>
+      </select>
+      <select id="sortFilter" class="form-select form-select-sm" style="width: auto; min-width: 140px;">
+        <option value="title">Title</option>
+        <option value="year">Year</option>
+        <option value="rating">Rating</option>
+      </select>
+      <div class="form-check form-switch d-flex align-items-center">
+        <input class="form-check-input" type="checkbox" id="watchedToggle">
+        <label class="form-check-label ms-1" for="watchedToggle">Hide Watched</label>
+      </div>
+    </div>
+
+    <div id="media-grid" class="row row-cols-1 row-cols-sm-2 row-cols-md-3 row-cols-lg-4 row-cols-xl-5 g-3">
+      <div class="col">
+        <a href="#" class="card add-card h-100" id="addMediaBtn">
+          <div class="d-flex flex-column align-items-center justify-content-center p-4 text-center h-100">
+            <svg width="40" height="40" fill="currentColor" class="mb-2" viewBox="0 0 16 16">
+              <path d="M8 0a1 1 0 0 1 1 1v6h6a1 1 0 1 1 0 2H9v6a1 1 0 1 1-2 0V9H1a1 1 0 1 1 0-2h6V1a1 1 0 0 1 1-1z"/>
+            </svg>
+            <h6 class="fw-bold mb-1">Add Media</h6>
+            <p class="small mb-0 opacity-75">Missing something?</p>
+          </div>
+        </a>
+      </div>
+    </div>
+
+    <p id="stats" class="text-center text-muted small mt-3"></p>
+  </div>
+
+  <script type="module" src="script.js"></script>
+</body>
+</html>

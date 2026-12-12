@@ -1,0 +1,400 @@
+import {
+  login, handleCallback, getValidAccessToken, getCurrentUser, logout,
+  initGR2, getGR2Base, setGR2Base, clearGR2Base, buildPresence, sendPresence,
+  getCachedAccessToken, getPresenceEndpoint,
+} from './auth.js';
+
+const K = (name) => `supernova:${name}`;
+
+let hideWatched = localStorage.getItem(K('watched')) === 'true';
+let currentType = 'all';
+let currentSort = 'title';
+let hevcWarningDismissed = localStorage.getItem(K('hevc_dismissed')) === 'true';
+let hevcTested = localStorage.getItem(K('hevc_tested')) === 'true';
+let currentPresence = null;
+let mediaCache = []; // fetched from backend
+let backendUrl = '';
+
+const grid = document.getElementById('media-grid');
+const typeFilter = document.getElementById('typeFilter');
+const sortFilter = document.getElementById('sortFilter');
+const watchedToggle = document.getElementById('watchedToggle');
+const taglineEl = document.getElementById('tagline');
+const statsEl = document.getElementById('stats');
+const authStatus = document.getElementById('auth-status');
+
+const TAGLINES = [
+  "Where stories go supernova 💥",
+  "Your personal cinema, burning bright",
+  "Curated explosions of narrative",
+  "Critical mass reached. Enjoy the show.",
+];
+
+function init() {
+  taglineEl.textContent = TAGLINES[Math.floor(Math.random() * TAGLINES.length)];
+
+  watchedToggle.checked = hideWatched;
+  watchedToggle.onchange = () => {
+    hideWatched = watchedToggle.checked;
+    localStorage.setItem(K('watched'), hideWatched);
+    render();
+  };
+  typeFilter.onchange = () => { currentType = typeFilter.value; render(); };
+  sortFilter.onchange = () => { currentSort = sortFilter.value; render(); };
+
+  checkHEVCSupport();
+  initAuth();
+  loadMedia();
+}
+
+async function initAuth() {
+  const urlParams = new URLSearchParams(location.search);
+  if (urlParams.has('code') || urlParams.has('error')) {
+    try {
+      const result = await handleCallback();
+      if (result) location.href = location.pathname;
+      return;
+    } catch (e) {
+      console.error('Auth callback failed:', e);
+      authStatus.innerHTML = `<span class="text-danger small">${escapeHtml(e.message)}</span>`;
+    }
+  }
+
+  try { await initGR2(); } catch { /* not configured yet — Login will ask */ }
+  updateAuthUI();
+}
+
+async function loadMedia() {
+  const cfg = await fetchConfig();
+  backendUrl = cfg.backendUrl || '';
+
+  // Try backend first, fall back to localStorage cache
+  let fetched = [];
+  if (backendUrl) {
+    try {
+      const r = await fetch(`${backendUrl}/api/media`, { cache: 'no-store' });
+      if (r.ok) fetched = (await r.json()).results || [];
+    } catch (e) {
+      console.warn('Backend unavailable, using cache:', e.message);
+    }
+  }
+
+  if (fetched.length) {
+    mediaCache = fetched;
+    localStorage.setItem(K('media_cache'), JSON.stringify(fetched));
+  } else {
+    const cached = localStorage.getItem(K('media_cache'));
+    mediaCache = cached ? JSON.parse(cached) : [];
+  }
+
+  render();
+}
+
+async function fetchConfig() {
+  try {
+    const r = await fetch('config.json', { cache: 'no-store' });
+    if (r.ok) return r.json();
+  } catch {}
+  return {};
+}
+
+async function updateAuthUI() {
+  const user = getCurrentUser();
+  const token = await getValidAccessToken();
+  const base = getGR2Base();
+
+  if (user && token) {
+    authStatus.innerHTML = `
+      <div class="d-flex align-items-center gap-2">
+        <span class="text-muted small">Signed in as</span>
+        <strong class="text-truncate" style="max-width: 150px;">${escapeHtml(user.name || user.preferred_username || user.sub || '')}</strong>
+        <button class="btn btn-outline-secondary btn-sm" onclick="changeGR2()" title="Change GR2 URL">GR2</button>
+        <button class="btn btn-outline-danger btn-sm" onclick="doLogout()">Logout</button>
+      </div>
+    `;
+  } else {
+    authStatus.innerHTML = `
+      <div class="d-flex align-items-center gap-2">
+        ${base ? `<span class="text-muted small d-none d-sm-inline">${escapeHtml(base)}</span>` : ''}
+        <button class="btn btn-outline-secondary btn-sm" onclick="changeGR2()" title="Change GR2 URL">GR2</button>
+        <button class="btn btn-primary btn-sm" onclick="doLogin()">Login with GR2</button>
+      </div>
+    `;
+  }
+}
+
+function escapeHtml(s) {
+  return String(s ?? '').replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[c]));
+}
+
+window.doLogin = async () => {
+  try {
+    if (!getGR2Base()) {
+      const url = prompt('GR2 address (e.g. https://skibidi.railwaysoundsystem.co.uk)');
+      if (!url) return;
+      setGR2Base(url.trim());
+    }
+    await initGR2(true);
+    await login();
+  } catch (e) {
+    authStatus.innerHTML = `<span class="text-danger small">${escapeHtml(e.message)}</span>`;
+  }
+};
+
+window.changeGR2 = async () => {
+  const url = prompt('GR2 address (blank to clear)', getGR2Base() || '');
+  if (url === null) return;
+  if (url.trim()) setGR2Base(url.trim());
+  else clearGR2Base();
+  await logout();
+  try { await initGR2(true); } catch {}
+  updateAuthUI();
+};
+
+window.doLogout = async () => {
+  if (currentPresence) {
+    await sendPresence({ ...currentPresence, status: 'finished', watched_at: new Date().toISOString() });
+    currentPresence = null;
+  }
+  await logout();
+  updateAuthUI();
+};
+
+// ===== HEVC =====
+
+function checkHEVCSupport() {
+  if (hevcWarningDismissed) return;
+
+  const ua = navigator.userAgent.toLowerCase();
+  const isChrome = ua.includes('chrome') || ua.includes('chromium');
+  const isSafari = ua.includes('safari') && !isChrome;
+  const isEdge = ua.includes('edg');
+  const isChromebook = ua.includes('cros');
+
+  const canPlayHEVC = isChromebook || isChrome || isEdge || isSafari;
+
+  if (!canPlayHEVC) {
+    showHEVCWarning();
+  } else if (!hevcTested) {
+    showHEVCTestButton();
+  }
+}
+
+function showHEVCWarning() {
+  const warning = document.createElement('div');
+  warning.id = 'hevc-warning';
+  warning.style.cssText = `
+    position: fixed; top: 1rem; left: 50%; transform: translateX(-50%);
+    z-index: 9999; max-width: 90vw; width: 500px;
+    background: #1a1a1a; border: 2px solid #ff6b00; border-radius: 12px;
+    padding: 1rem; box-shadow: 0 8px 32px rgba(0,0,0,.5), 0 0 20px rgba(255,107,0,.2);
+  `;
+  warning.innerHTML = `
+    <div style="display: flex; align-items: flex-start; gap: .75rem; color: #f0f0f0;">
+      <svg width="24" height="24" fill="none" stroke="#ff6b00" stroke-width="2" viewBox="0 0 24 24" style="flex-shrink: 0; margin-top: .1rem;">
+        <path d="M12 9v4M12 17h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+      </svg>
+      <div style="flex: 1;">
+        <strong style="color: #ffcc00;">HEVC Playback Warning</strong>
+        <p style="margin: .5rem 0 0; font-size: .85rem; color: #ccc;">
+          This library uses HEVC (H.265) video. This browser may not support it.
+          Works best on Chromebooks, Chrome, Edge, and Safari.
+        </p>
+      </div>
+      <button onclick="dismissHEVCWarning()" style="
+        background: #ff6b00; border: none; color: #000; font-weight: 700;
+        padding: .4rem .8rem; border-radius: 6px; cursor: pointer; font-size: .8rem;
+        flex-shrink: 0;
+      ">Got it</button>
+    </div>
+  `;
+  document.body.appendChild(warning);
+}
+
+function showHEVCTestButton() {
+  const btn = document.createElement('div');
+  btn.id = 'hevc-test-btn';
+  btn.style.cssText = `
+    position: fixed; bottom: 1.5rem; right: 1.5rem; z-index: 999;
+    background: linear-gradient(135deg, #ff6b00, #cc5600); color: #000;
+    font-weight: 700; padding: .75rem 1.25rem; border-radius: 10px;
+    cursor: pointer; font-size: .85rem; box-shadow: 0 4px 20px rgba(255,107,0,.3);
+  `;
+  btn.textContent = 'Test HEVC Playback';
+  btn.onclick = runHEVCTest;
+  document.body.appendChild(btn);
+}
+
+function runHEVCTest() {
+  document.getElementById('hevc-test-btn')?.remove();
+
+  const modal = document.createElement('div');
+  modal.id = 'hevc-test-modal';
+  modal.style.cssText = `
+    position: fixed; inset: 0; z-index: 10000;
+    background: rgba(0,0,0,.9); display: flex; align-items: center; justify-content: center;
+  `;
+  modal.innerHTML = `
+    <div style="background: #1a1a1a; border: 1px solid #333; border-radius: 16px; padding: 2rem; max-width: 90vw; width: 500px; text-align: center; color: #f0f0f0;">
+      <div style="font-size: 3rem; margin-bottom: 1rem;">🧪</div>
+      <h3 style="margin-bottom: .5rem; color: #ffcc00;">HEVC Playback Test</h3>
+      <p style="color: #ccc; margin-bottom: 1.5rem;">Playing a 3-second HEVC sample...</p>
+      <video id="hevc-test-video" controls muted playsinline style="max-width: 100%; background: #000; border-radius: 8px;"></video>
+      <p id="hevc-test-status" style="margin-top: 1rem; font-size: .9rem; color: #888;">Loading...</p>
+      <button onclick="closeHEVCTest()" style="
+        margin-top: 1.5rem; background: #ff6b00; border: none; color: #000;
+        font-weight: 700; padding: .5rem 1.5rem; border-radius: 8px; cursor: pointer;
+      ">Close</button>
+    </div>
+  `;
+  document.body.appendChild(modal);
+
+  const video = document.getElementById('hevc-test-video');
+  video.src = `${backendUrl || ''}/api/video/test`.replace(/\/+/, '/');
+  // Fall back to local sample if backend has no test video
+  if (!backendUrl) video.src = 'test/hevc-sample.mp4';
+  video.addEventListener('error', hevcTestFailed);
+  video.addEventListener('loadeddata', () => {
+    if (video.videoWidth > 0) hevcTestSuccess();
+    else hevcTestFailed();
+  });
+
+  setTimeout(() => {
+    const status = document.getElementById('hevc-test-status');
+    if (status && status.textContent === 'Loading...') hevcTestFailed();
+  }, 10000);
+}
+
+window.hevcTestSuccess = () => {
+  const status = document.getElementById('hevc-test-status');
+  if (status) {
+    status.textContent = '✅ HEVC playback works!';
+    status.style.color = '#4ade80';
+  }
+  localStorage.setItem(K('hevc_tested'), 'true');
+  hevcTested = true;
+};
+
+window.hevcTestFailed = () => {
+  const status = document.getElementById('hevc-test-status');
+  if (status) {
+    status.textContent = '❌ HEVC playback failed — this browser cannot play HEVC';
+    status.style.color = '#f87171';
+  }
+  localStorage.setItem(K('hevc_tested'), 'true');
+  hevcTested = true;
+  setTimeout(() => { if (!hevcWarningDismissed) showHEVCWarning(); }, 2000);
+};
+
+window.closeHEVCTest = () => document.getElementById('hevc-test-modal')?.remove();
+
+window.dismissHEVCWarning = () => {
+  document.getElementById('hevc-warning')?.remove();
+  localStorage.setItem(K('hevc_dismissed'), 'true');
+  hevcWarningDismissed = true;
+};
+
+// ===== Grid =====
+
+function getFiltered() {
+  let m = [...mediaCache];
+  if (currentType !== 'all') m = m.filter(x => x.type === currentType);
+  if (hideWatched) m = m.filter(x => !x.watched);
+  m.sort((a, b) => {
+    if (currentSort === 'year') return b.year - a.year;
+    if (currentSort === 'rating') return b.rating - a.rating;
+    return a.title.localeCompare(b.title);
+  });
+  return m;
+}
+
+function card(m) {
+  const col = document.createElement('div');
+  col.className = 'col';
+  const videoUrl = backendUrl ? `${backendUrl}/api/video/${m.id}` : `#`;
+  col.innerHTML = `
+    <div class="card h-100 position-relative">
+      ${m.watched ? '<span class="watched">✓ Watched</span>' : ''}
+      <img class="cover" src="${escapeHtml(m.cover || 'placeholder-cover.svg')}" alt="${escapeHtml(m.title)}"
+           onerror="this.onerror=null;this.src='placeholder-cover.svg'">
+      <div class="card-body">
+        <h6 class="card-title">${escapeHtml(m.title)}</h6>
+        <div class="card-meta">
+          <span class="year">${m.year}</span> · ${m.type === 'movie' ? 'Movie' : m.seasons + ' Seasons'} · <span class="rating">★ ${Number(m.rating || 0).toFixed(1)}</span>
+        </div>
+        <div class="d-grid gap-2">
+          <a href="${escapeHtml(videoUrl)}" target="_blank" rel="noopener" class="btn btn-primary btn-sm">
+            ${m.watched ? 'Rewatch' : m.type === 'movie' ? 'Watch Movie' : 'Watch Show'}
+          </a>
+          <button class="btn btn-outline-secondary btn-sm" onclick="toggleWatched(${m.id})">
+            ${m.watched ? 'Unwatch' : 'Mark Watched'}
+          </button>
+        </div>
+      </div>
+    </div>
+  `;
+  return col;
+}
+
+window.toggleWatched = async (id) => {
+  const m = mediaCache.find(x => x.id === id);
+  if (!m) return;
+
+  m.watched = !m.watched;
+  render();
+
+  currentPresence = buildPresence(m, m.watched ? 'finished' : 'watching', m.watched ? 100 : 0);
+
+  const token = await getValidAccessToken();
+  if (!token) {
+    updateAuthUI();
+    return;
+  }
+
+  const result = await sendPresence(currentPresence);
+  if (result?.status === 401) updateAuthUI();
+  else if (result?.status === 429 || result?.status === 503) console.warn(result.error);
+};
+
+function render() {
+  const media = getFiltered();
+  const addCard = grid.querySelector('.col:first-child');
+  grid.innerHTML = '';
+  grid.appendChild(addCard);
+  media.forEach(m => grid.appendChild(card(m)));
+
+  const total = mediaCache.length;
+  const movies = mediaCache.filter(m => m.type === 'movie').length;
+  const shows = mediaCache.filter(m => m.type === 'show').length;
+  const watched = mediaCache.filter(m => m.watched).length;
+
+  statsEl.textContent = `${media.length} of ${total} (${movies} movies, ${shows} shows, ${watched} watched)${hideWatched ? ' · Watched hidden' : ''}`;
+}
+
+document.getElementById('addMediaBtn').onclick = async (e) => {
+  e.preventDefault();
+
+  const query = prompt('TMDB search (movie or show title):');
+  if (!query) return;
+
+  const type = prompt('Type — movie or show? (default movie)', 'movie') || 'movie';
+  const seasons = type === 'show' ? prompt('Seasons to import (comma-separated, e.g. 1,2,3):', '1') : '';
+
+  try {
+    const r = await fetch(`${backendUrl}/api/import`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query, type, seasons: seasons ? seasons.split(',').map(s => parseInt(s.trim())) : [] }),
+    });
+    if (!r.ok) throw new Error(`Import failed: ${r.status}`);
+    const imported = await r.json();
+    alert(`Imported: ${imported.title} (${imported.type})`);
+    await loadMedia();
+  } catch (e) {
+    alert('Import failed: ' + e.message);
+  }
+};
+
+init();

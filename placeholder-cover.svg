@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 450">
+  <rect width="300" height="450" fill="#161616"/>
+  <circle cx="150" cy="205" r="62" fill="none" stroke="#ff6b00" stroke-width="4"/>
+  <circle cx="150" cy="205" r="22" fill="#ffcc00" opacity="0.9"/>
+  <text x="150" y="330" text-anchor="middle" fill="#888" font-family="system-ui, sans-serif" font-size="18" font-weight="700">NO COVER</text>
+</svg>
