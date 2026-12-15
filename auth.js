@@ -3,6 +3,7 @@
 
 const CONFIG_URL = 'config.json';
 const BASE_KEY = 'supernova:gr2_base';
+const PREVIOUS_GR2_BASE = 'https://skibidi.railwaysoundsystem.co.uk';
 const TOKEN_KEY = 'supernova:gr2_tokens';
 const USER_KEY = 'supernova:gr2_user';
 
@@ -29,7 +30,15 @@ export async function initGR2(force = false) {
     if (res.ok) cfg = await res.json();
   } catch {}
 
-  const configured = String(localStorage.getItem(BASE_KEY) ?? cfg.gr2BaseUrl ?? '').trim();
+  const configBase = String(cfg.gr2BaseUrl ?? '').trim().replace(/\/+$/, '');
+  const savedBase = localStorage.getItem(BASE_KEY);
+  if (savedBase?.replace(/\/+$/, '') === PREVIOUS_GR2_BASE && configBase && configBase !== PREVIOUS_GR2_BASE) {
+    localStorage.setItem(BASE_KEY, configBase);
+    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(USER_KEY);
+  }
+
+  const configured = String(localStorage.getItem(BASE_KEY) ?? configBase).trim();
   if (!configured) throw new Error('GR2 address not set — click GR2 to add it');
 
   // "same-origin" is only for a GR2-hosted build; the default is the explicit address
@@ -86,7 +95,7 @@ export function getPresenceEndpoint() {
 export async function login() {
   const c = await initGR2();
 
-  const state = crypto.randomUUID();
+  const state = base64url(crypto.getRandomValues(new Uint8Array(32)));
   const pkce = await generatePKCE();
   sessionStorage.setItem('supernova:oauth_state', state);
   sessionStorage.setItem('supernova:oauth_pkce_verifier', pkce.verifier);

@@ -184,7 +184,7 @@ function escapeHtml(s) {
 window.doLogin = async () => {
   try {
     if (!getGR2Base()) {
-      const url = prompt('GR2 address (e.g. https://skibidi.railwaysoundsystem.co.uk)');
+      const url = prompt('GR2 address (e.g. https://neegy.book-co.com)');
       if (!url) return;
       setGR2Base(url.trim());
     }
