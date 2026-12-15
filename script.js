@@ -46,6 +46,57 @@ let mediaCache = [
     9
    ]
   }
+ },
+ {
+  "id": "28f1bb7931",
+  "type": "show",
+  "title": "Death Note",
+  "year": 2006,
+  "rating": 8.6,
+  "cover": "https://image.tmdb.org/t/p/w300/tCZFfYTIwrR7n94J6G14Y4hAFU6.jpg",
+  "tmdb_id": 13916,
+  "seasons": 1,
+  "episodes": {
+   "1": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    32,
+    33,
+    34,
+    35,
+    36,
+    37
+   ]
+  }
  }
 ];
 // CATALOG:END
