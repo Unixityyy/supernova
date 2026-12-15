@@ -23,6 +23,29 @@ let mediaCache = [
   "rating": 7.0,
   "cover": "https://image.tmdb.org/t/p/w300/rhGx6E3qRNMgj3i5su2oukNHwIQ.jpg",
   "tmdb_id": 1083381
+ },
+ {
+  "id": "c2a83a3b2a",
+  "type": "show",
+  "title": "Daredevil: Born Again",
+  "year": 2025,
+  "rating": 8.1,
+  "cover": "https://image.tmdb.org/t/p/w300/xDUoAsU8lQHOOoRkFiBuarmACDN.jpg",
+  "tmdb_id": 202555,
+  "seasons": 1,
+  "episodes": {
+   "1": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+   ]
+  }
  }
 ];
 // CATALOG:END
