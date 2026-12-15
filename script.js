@@ -12,6 +12,8 @@ let currentSort = 'title';
 let hevcWarningDismissed = localStorage.getItem(K('hevc_dismissed')) === 'true';
 let hevcTested = localStorage.getItem(K('hevc_tested')) === 'true';
 let currentPresence = null;
+let playbackRequestId = 0;
+let presenceTokenRefreshTimer = null;
 let backendUrl = '';
 // CATALOG:START
 let mediaCache = [
@@ -129,7 +131,7 @@ const taglineEl = document.getElementById('tagline');
 const statsEl = document.getElementById('stats');
 const authStatus = document.getElementById('auth-status');
 
-let addMediaModal, playbackModal, playbackVideo, playbackTitle, playbackAuthRequired, playbackLoginBtn;
+let addMediaModal, playbackModal, playbackVideo, playbackTitle, playbackAuthRequired, playbackLoginBtn, playbackStatus;
 
 function init() {
   taglineEl.textContent = TAGLINES[Math.floor(Math.random() * TAGLINES.length)];
@@ -155,11 +157,33 @@ function init() {
     playbackTitle = document.getElementById('playbackTitle');
     playbackAuthRequired = document.getElementById('playbackAuthRequired');
     playbackLoginBtn = document.getElementById('playbackLoginBtn');
+    playbackStatus = document.getElementById('playbackStatus');
+
+    const showBuffering = () => setPlaybackStatus('Buffering…');
+    playbackVideo.addEventListener('loadstart', showBuffering);
+    playbackVideo.addEventListener('waiting', showBuffering);
+    playbackVideo.addEventListener('stalled', showBuffering);
+    playbackVideo.addEventListener('canplay', () => setPlaybackStatus(''));
+    playbackVideo.addEventListener('playing', () => setPlaybackStatus(''));
+    playbackVideo.addEventListener('error', () => {
+      if (playbackVideo.currentSrc) setPlaybackStatus('Unable to load video');
+    });
+    playbackVideo.addEventListener('ended', () => finishPresence({ progress: 100 }));
 
     playModalEl.addEventListener('hidden.bs.modal', () => {
+      playbackRequestId += 1;
+      finishPresence();
       playbackVideo.pause();
-      playbackVideo.src = '';
+      playbackVideo.removeAttribute('src');
+      playbackVideo.replaceChildren();
+      playbackVideo.load();
+      setPlaybackStatus('');
       playbackAuthRequired.style.display = 'none';
+    });
+
+    window.addEventListener('pagehide', () => {
+      playbackRequestId += 1;
+      finishPresence({ keepalive: true });
     });
   }
 
@@ -280,13 +304,53 @@ window.changeGR2 = async () => {
 };
 
 window.doLogout = async () => {
-  if (currentPresence) {
-    await sendPresence({ ...currentPresence, status: 'finished', watched_at: new Date().toISOString() });
-    currentPresence = null;
-  }
+  await finishPresence();
   await logout();
   updateAuthUI();
 };
+
+function keepPresenceTokenFresh() {
+  if (presenceTokenRefreshTimer !== null) return;
+  presenceTokenRefreshTimer = window.setInterval(() => {
+    void getValidAccessToken();
+  }, 15000);
+}
+
+function stopPresenceTokenRefresh() {
+  if (presenceTokenRefreshTimer === null) return;
+  clearInterval(presenceTokenRefreshTimer);
+  presenceTokenRefreshTimer = null;
+}
+
+function finishPresence({ keepalive = false, progress } = {}) {
+  if (!currentPresence) {
+    stopPresenceTokenRefresh();
+    return;
+  }
+
+  const duration = Number(playbackVideo?.duration);
+  const currentTime = Number(playbackVideo?.currentTime);
+  const currentProgress = Number.isFinite(duration) && duration > 0 && Number.isFinite(currentTime)
+    ? Math.max(0, Math.min(100, Math.floor((currentTime / duration) * 100)))
+    : Number(currentPresence.progress || 0);
+  const payload = {
+    ...currentPresence,
+    status: 'finished',
+    progress: Number.isFinite(progress) ? progress : currentProgress,
+    watched_at: new Date().toISOString(),
+  };
+  const token = keepalive ? getCachedAccessToken() : null;
+  currentPresence = null;
+  stopPresenceTokenRefresh();
+  if (keepalive && !token) return;
+  return sendPresence(payload, { keepalive, token });
+}
+
+function setPlaybackStatus(message) {
+  if (!playbackStatus) return;
+  playbackStatus.textContent = message;
+  playbackStatus.style.display = message ? 'block' : 'none';
+}
 
 function checkHEVCSupport() {
   if (hevcWarningDismissed) return;
@@ -473,18 +537,41 @@ function render() {
 }
 
 async function loadVideo(m, season, episode) {
+  const requestId = ++playbackRequestId;
+  playbackVideo.pause();
+  playbackVideo.removeAttribute('src');
+  playbackVideo.replaceChildren();
+  playbackVideo.load();
+  setPlaybackStatus('Buffering…');
+
   try {
     const r = await api('/api/play', { id: m.id, season, episode });
-    playbackVideo.replaceChildren();
+    if (requestId !== playbackRequestId) return;
+
     if (r.subs) {
       const t = document.createElement('track');
       Object.assign(t, { kind: 'captions', label: 'CC', srclang: 'en', src: API + r.subs });
       playbackVideo.appendChild(t);
     }
+
     playbackVideo.src = API + r.video;
     currentPresence = buildPresence({ ...m, season, episode }, 'watching', 0);
-    sendPresence(currentPresence);
-  } catch (err) { alert('Could not play: ' + err.message); }
+    keepPresenceTokenFresh();
+    void sendPresence(currentPresence);
+    playbackVideo.load();
+
+    const playAttempt = playbackVideo.play();
+    if (playAttempt && typeof playAttempt.catch === 'function') {
+      playAttempt.catch((err) => {
+        if (requestId !== playbackRequestId || err?.name === 'AbortError') return;
+        setPlaybackStatus(err?.name === 'NotAllowedError' ? 'Press Play to start' : 'Unable to start playback');
+      });
+    }
+  } catch (err) {
+    if (requestId !== playbackRequestId) return;
+    setPlaybackStatus('');
+    alert('Could not play: ' + err.message);
+  }
 }
 
 window.playMedia = async (id) => {
