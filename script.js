@@ -164,8 +164,8 @@ async function api(path, body) {
 }
 
 const TAGLINES = [
-  () => `${mediaCache.length} titles in the vault`,
-  "your personal cinema, running on a raspberry pi",
+  () => `${mediaCache.length} titles`,
+  "w cinema",
   "made with html, css, javascript, and <b><i>love</i></b>",
   "unixityyy was here",
   "so was pwr",
@@ -174,7 +174,7 @@ const TAGLINES = [
   "it's not buffering, it's building suspense",
   "the credits are the best part",
   "resume where you fell asleep",
-  "if it breaks, blame the tunnel",
+  "if it breaks, blame dns",
   "critically unacclaimed",
   "1 seat, unlimited popcorn",
   "no guardian, only vibes",
