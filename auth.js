@@ -1,7 +1,7 @@
 // Supernova Auth Client — GR2 OAuth2/OIDC (public PKCE client)
 // GR2 address is configured at runtime. Keys are namespaced for shared localStorage.
 
-const CONFIG_URL = 'config.json';
+const CONFIG_URL = new URL('config.json', import.meta.url).href;
 const BASE_KEY = 'supernova:gr2_base';
 const PREVIOUS_GR2_BASE = 'https://skibidi.railwaysoundsystem.co.uk';
 const TOKEN_KEY = 'supernova:gr2_tokens';
@@ -67,6 +67,8 @@ export async function initGR2(force = false) {
 
 function pageRedirectUri() {
   let path = location.pathname.replace(/index\.html$/, '');
+  // The admin page shares the root OAuth client and callback.
+  if (path === '/admin' || path === '/admin/') return `${location.origin}/`;
   if (!path.endsWith('/') && !/\.[^/]+$/.test(path)) path += '/';
   return `${location.origin}${path}`;
 }
@@ -92,7 +94,7 @@ export function getPresenceEndpoint() {
 
 // ===== Auth =====
 
-export async function login() {
+export async function login({ returnTo } = {}) {
   const c = await initGR2();
 
   const state = base64url(crypto.getRandomValues(new Uint8Array(32)));
@@ -100,6 +102,8 @@ export async function login() {
   sessionStorage.setItem('supernova:oauth_state', state);
   sessionStorage.setItem('supernova:oauth_pkce_verifier', pkce.verifier);
   sessionStorage.setItem('supernova:oauth_base', c.base);
+  if (returnTo) sessionStorage.setItem('supernova:oauth_return', returnTo);
+  else sessionStorage.removeItem('supernova:oauth_return');
 
   const params = new URLSearchParams({
     client_id: c.clientId,

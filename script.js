@@ -20,7 +20,9 @@ let backendUrl = '';
 const PROGRESS_KEY = K('progress');
 const RESUME_MIN_SECONDS = 15;   // ignore trivial positions
 const RESUME_NEAR_END = 0.97;    // treat as finished this close to the end
-let progressStore = readProgress();
+const progressKeyFor = (sub) => (sub ? `${PROGRESS_KEY}:${sub}` : PROGRESS_KEY);
+let progressKey = progressKeyFor(getCurrentUser()?.sub);
+let progressStore = readProgress(progressKey);
 let currentPlayback = null;
 let lastProgressSave = 0;
 // CATALOG:START
@@ -227,7 +229,7 @@ function init() {
     });
 
     window.addEventListener('pagehide', () => {
-      savePlaybackProgress();
+      savePlaybackProgress({ keepalive: true });
       playbackRequestId += 1;
       finishPresence({ keepalive: true });
     });
@@ -275,6 +277,7 @@ async function loadMedia() {
     mediaCache.forEach(m => { m.watched = seen.has(m.id); });
     render();
   } catch (err) { console.error(err); }
+  try { await syncProgressWithCloud(); } catch (err) { console.error(err); }
 }
 
 async function initAuth() {
@@ -282,7 +285,9 @@ async function initAuth() {
   if (urlParams.has('code') || urlParams.has('error')) {
     try {
       const result = await handleCallback();
-      if (result) location.href = location.pathname;
+      const returnTo = sessionStorage.getItem('supernova:oauth_return');
+      sessionStorage.removeItem('supernova:oauth_return');
+      if (result) location.href = returnTo || location.pathname;
       return;
     } catch (e) {
       console.error('Auth callback failed:', e);
@@ -530,22 +535,121 @@ window.dismissHEVCWarning = () => {
 
 /* ---------- Continue Watching ---------- */
 
-function readProgress() {
+function readProgress(key = progressKey) {
   try {
-    const raw = JSON.parse(localStorage.getItem(PROGRESS_KEY) || '{}');
+    const raw = JSON.parse(localStorage.getItem(key) || '{}');
     return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
   } catch { return {}; }
 }
 
 function writeProgress() {
-  try { localStorage.setItem(PROGRESS_KEY, JSON.stringify(progressStore)); }
+  try { localStorage.setItem(progressKey, JSON.stringify(progressStore)); }
   catch { /* storage full or blocked */ }
 }
 
-function deleteProgress(id) {
+const progressSyncQueue = new Set();
+let progressSyncRunning = false;
+
+async function progressRequest(method, path, body, { keepalive = false, token = null } = {}) {
+  const t = token || await getValidAccessToken();
+  if (!t) return null;
+  const res = await fetch(API + path, {
+    method,
+    keepalive,
+    headers: { Authorization: `Bearer ${t}`, 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`Server responded ${res.status}`);
+  return res.json().catch(() => ({}));
+}
+
+function pushProgressEntry(id, entry, options = {}) {
+  if (entry) return progressRequest('POST', '/api/progress', { id, ...entry }, options);
+  return progressRequest('DELETE', `/api/progress/${encodeURIComponent(id)}`, undefined, options);
+}
+
+function queueProgressSync(id) {
+  progressSyncQueue.add(id);
+  if (progressSyncRunning) return;
+  progressSyncRunning = true;
+  void (async () => {
+    try {
+      while (progressSyncQueue.size) {
+        const nextId = progressSyncQueue.values().next().value;
+        progressSyncQueue.delete(nextId);
+        try { await pushProgressEntry(nextId, progressStore[nextId]); }
+        catch { /* offline — local copy remains */ }
+      }
+    } finally { progressSyncRunning = false; }
+  })();
+}
+
+function cloudSyncProgress(id, { keepalive = false } = {}) {
+  if (keepalive) {
+    const token = getCachedAccessToken();
+    if (!token) return;
+    void pushProgressEntry(id, progressStore[id], { keepalive: true, token }).catch(() => {});
+    return;
+  }
+  queueProgressSync(id);
+}
+
+function deleteProgress(id, options = {}) {
   if (!(id in progressStore)) return;
   delete progressStore[id];
   writeProgress();
+  cloudSyncProgress(id, options);
+}
+
+function ensureUserProgressStore(user) {
+  const sub = user?.sub;
+  if (!sub) return;
+  const key = progressKeyFor(sub);
+  let changed = false;
+  if (key !== progressKey) {
+    progressKey = key;
+    progressStore = readProgress(key);
+    changed = true;
+  }
+  if (!localStorage.getItem(key)) {
+    const legacy = readProgress(PROGRESS_KEY);
+    if (Object.keys(legacy).length) {
+      progressStore = { ...legacy, ...progressStore };
+      writeProgress();
+      try { localStorage.removeItem(PROGRESS_KEY); } catch {}
+      changed = true;
+    }
+  }
+  if (changed) render();
+}
+
+async function syncProgressWithCloud() {
+  ensureUserProgressStore(getCurrentUser());
+  let cloud;
+  try { cloud = await progressRequest('GET', '/api/progress'); }
+  catch (err) { console.error('Progress sync fetch failed:', err); return; }
+  if (!cloud || typeof cloud !== 'object' || Array.isArray(cloud)) return;
+
+  const merged = { ...progressStore };
+  const toPush = new Set();
+  for (const [id, entry] of Object.entries(cloud)) {
+    if (!entry || typeof entry !== 'object') continue;
+    const local = progressStore[id];
+    const cloudAt = Number(entry.updatedAt) || 0;
+    const localAt = Number(local?.updatedAt) || 0;
+    if (!local || cloudAt > localAt) merged[id] = entry;
+    else if (localAt > cloudAt) toPush.add(id);
+  }
+  for (const [id, entry] of Object.entries(progressStore)) {
+    if (!(id in cloud) && Number(entry?.updatedAt) > 0) toPush.add(id);
+  }
+  progressStore = merged;
+  writeProgress();
+  render();
+  for (const id of toPush) {
+    try { await pushProgressEntry(id, progressStore[id]); }
+    catch (err) { console.error('Progress sync push failed:', err); break; }
+  }
 }
 
 function formatTime(seconds) {
@@ -565,14 +669,14 @@ function resumePointFor(m, season, episode) {
   return time >= RESUME_MIN_SECONDS ? time : 0;
 }
 
-function savePlaybackProgress() {
+function savePlaybackProgress({ keepalive = false } = {}) {
   lastProgressSave = Date.now();
   if (!currentPlayback) return;
   const { id, type, season, episode } = currentPlayback;
   const time = Number(playbackVideo?.currentTime);
   const duration = Number(playbackVideo?.duration);
   if (!Number.isFinite(time) || !Number.isFinite(duration) || duration <= 0) return;
-  if (time >= duration * RESUME_NEAR_END) { deleteProgress(id); return; }
+  if (time >= duration * RESUME_NEAR_END) { deleteProgress(id, { keepalive }); return; }
   if (time < RESUME_MIN_SECONDS) return;
   progressStore[id] = {
     time: Math.floor(time),
@@ -581,6 +685,7 @@ function savePlaybackProgress() {
     ...(type === 'show' ? { season: Number(season), episode: Number(episode) } : {}),
   };
   writeProgress();
+  cloudSyncProgress(id, { keepalive });
 }
 
 function nextEpisodeOf(m, season, episode) {
@@ -605,6 +710,7 @@ function handlePlaybackEnded() {
   if (next) {
     progressStore[m.id] = { time: 0, duration: 0, season: next.season, episode: next.episode, updatedAt: Date.now() };
     writeProgress();
+    cloudSyncProgress(m.id);
   } else {
     deleteProgress(context.id);
   }

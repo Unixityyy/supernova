@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <title>Supernova Admin</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛠️</text></svg>">
+  <link href="../vendor/bootstrap.min.css" rel="stylesheet">
+  <link href="../styles.css" rel="stylesheet">
+  <script src="../noguardian.js"></script>
+  <style>
+    .admin-card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; }
+    .stat-card .stat-value { font-size: 2rem; font-weight: 800; color: var(--glow); line-height: 1.1; }
+    .stat-card .stat-label { color: var(--muted); font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; }
+    .admin-table { color: var(--text); }
+    .admin-table th { color: var(--muted); font-size: .75rem; text-transform: uppercase; letter-spacing: .05em; border-bottom-color: var(--border); }
+    .admin-table td { border-bottom-color: var(--border); vertical-align: middle; }
+    .user-card { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; }
+    .progress-chip { background: rgba(255,107,0,.08); border: 1px solid var(--border); border-radius: 8px; padding: .55rem .75rem; }
+    .progress-chip .progress { height: 4px; background: var(--border); margin-top: .35rem; }
+    .progress-chip .progress-bar { background: linear-gradient(90deg, var(--accent), var(--glow)); }
+    .badge-soft { background: rgba(255,204,0,.12); color: var(--glow); border: 1px solid rgba(255,204,0,.3); }
+    .muted { color: var(--muted); }
+  </style>
+</head>
+<body>
+  <nav class="mb-4">
+    <div class="container d-flex justify-content-between align-items-center py-3">
+      <a class="text-decoration-none" href="/" style="color: var(--glow); font-weight: 800; font-size: 1.15rem;">💥 Supernova</a>
+      <span class="badge badge-soft rounded-pill px-3 py-2">Admin Panel</span>
+    </div>
+  </nav>
+
+  <div class="container pb-5">
+    <div id="admin-auth-status" class="d-flex justify-content-end gap-2 mb-3"></div>
+    <div id="admin-root">
+      <div class="text-center text-muted py-5">Loading admin panel…</div>
+    </div>
+  </div>
+
+  <script type="module" src="./admin.js"></script>
+</body>
+</html>
