@@ -86,6 +86,28 @@ header .tagline { font-size: 1rem; color: var(--muted); }
 .add-card:hover { background: rgba(255,107,0,.15); border-color: var(--accent); color: var(--glow); }
 .add-card svg { color: var(--accent); }
 
+/* Continue Watching */
+.section-title {
+  color: var(--glow); font-weight: 800; letter-spacing: .02em;
+  text-shadow: 0 0 20px rgba(255, 204, 0, .25);
+}
+.section-rule { height: 1px; min-width: 2rem; background: linear-gradient(90deg, rgba(255,107,0,.5), transparent); }
+
+.continue-card .progress {
+  height: 4px; background: var(--border); border-radius: 999px;
+  margin: .35rem 0 .6rem;
+}
+.continue-card .progress-bar { background: linear-gradient(90deg, var(--accent), var(--glow)); }
+.continue-card .d-grid { margin-top: auto; }
+
+.continue-remove {
+  position: absolute; top: .4rem; right: .4rem; z-index: 3;
+  width: 1.4rem; height: 1.4rem; display: flex; align-items: center; justify-content: center;
+  background: rgba(0, 0, 0, .75); color: var(--muted); border: 1px solid var(--border);
+  border-radius: 999px; font-size: .6rem; line-height: 1; cursor: pointer;
+}
+.continue-remove:hover { color: var(--glow); border-color: var(--accent); background: rgba(255, 107, 0, .25); }
+
 .watched { position: absolute; top: .4rem; right: .4rem; z-index: 2;
   background: rgba(0,0,0,.85); color: var(--glow); font-size: .6rem; font-weight: 700;
   padding: .15rem .4rem; border-radius: 999px; border: 1px solid var(--glow); }

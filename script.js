@@ -15,6 +15,14 @@ let currentPresence = null;
 let playbackRequestId = 0;
 let presenceTokenRefreshTimer = null;
 let backendUrl = '';
+
+// Continue Watching / resume state
+const PROGRESS_KEY = K('progress');
+const RESUME_MIN_SECONDS = 15;   // ignore trivial positions
+const RESUME_NEAR_END = 0.97;    // treat as finished this close to the end
+let progressStore = readProgress();
+let currentPlayback = null;
+let lastProgressSave = 0;
 // CATALOG:START
 let mediaCache = [
  {
@@ -157,6 +165,8 @@ const watchedToggle = document.getElementById('watchedToggle');
 const taglineEl = document.getElementById('tagline');
 const statsEl = document.getElementById('stats');
 const authStatus = document.getElementById('auth-status');
+const continueSection = document.getElementById('continue-section');
+const continueGrid = document.getElementById('continue-grid');
 
 let addMediaModal, playbackModal, playbackVideo, playbackTitle, playbackAuthRequired, playbackLoginBtn, playbackStatus;
 
@@ -195,9 +205,16 @@ function init() {
     playbackVideo.addEventListener('error', () => {
       if (playbackVideo.currentSrc) setPlaybackStatus('Unable to load video');
     });
-    playbackVideo.addEventListener('ended', () => finishPresence({ progress: 100 }));
+    playbackVideo.addEventListener('ended', handlePlaybackEnded);
+    playbackVideo.addEventListener('pause', () => savePlaybackProgress());
+    playbackVideo.addEventListener('timeupdate', () => {
+      if (Date.now() - lastProgressSave < 5000) return;
+      savePlaybackProgress();
+    });
 
     playModalEl.addEventListener('hidden.bs.modal', () => {
+      savePlaybackProgress();
+      currentPlayback = null;
       playbackRequestId += 1;
       finishPresence();
       playbackVideo.pause();
@@ -206,9 +223,11 @@ function init() {
       playbackVideo.load();
       setPlaybackStatus('');
       playbackAuthRequired.style.display = 'none';
+      render();
     });
 
     window.addEventListener('pagehide', () => {
+      savePlaybackProgress();
       playbackRequestId += 1;
       finishPresence({ keepalive: true });
     });
@@ -509,6 +528,142 @@ window.dismissHEVCWarning = () => {
   hevcWarningDismissed = true;
 };
 
+/* ---------- Continue Watching ---------- */
+
+function readProgress() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(PROGRESS_KEY) || '{}');
+    return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  } catch { return {}; }
+}
+
+function writeProgress() {
+  try { localStorage.setItem(PROGRESS_KEY, JSON.stringify(progressStore)); }
+  catch { /* storage full or blocked */ }
+}
+
+function deleteProgress(id) {
+  if (!(id in progressStore)) return;
+  delete progressStore[id];
+  writeProgress();
+}
+
+function formatTime(seconds) {
+  const total = Math.max(0, Math.floor(Number(seconds) || 0));
+  const pad = (n) => String(n).padStart(2, '0');
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  return h ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
+}
+
+function resumePointFor(m, season, episode) {
+  const entry = progressStore[m.id];
+  if (!entry) return 0;
+  if (m.type === 'show' && (Number(entry.season) !== Number(season) || Number(entry.episode) !== Number(episode))) return 0;
+  const time = Number(entry.time) || 0;
+  return time >= RESUME_MIN_SECONDS ? time : 0;
+}
+
+function savePlaybackProgress() {
+  lastProgressSave = Date.now();
+  if (!currentPlayback) return;
+  const { id, type, season, episode } = currentPlayback;
+  const time = Number(playbackVideo?.currentTime);
+  const duration = Number(playbackVideo?.duration);
+  if (!Number.isFinite(time) || !Number.isFinite(duration) || duration <= 0) return;
+  if (time >= duration * RESUME_NEAR_END) { deleteProgress(id); return; }
+  if (time < RESUME_MIN_SECONDS) return;
+  progressStore[id] = {
+    time: Math.floor(time),
+    duration: Math.floor(duration),
+    updatedAt: Date.now(),
+    ...(type === 'show' ? { season: Number(season), episode: Number(episode) } : {}),
+  };
+  writeProgress();
+}
+
+function nextEpisodeOf(m, season, episode) {
+  const seasons = Object.keys(m.episodes || {}).sort((a, b) => a - b);
+  const current = String(season);
+  const list = (m.episodes?.[current] || []).map(Number).sort((a, b) => a - b);
+  const index = list.indexOf(Number(episode));
+  if (index >= 0 && index < list.length - 1) return { season: Number(current), episode: list[index + 1] };
+  const nextSeason = seasons[seasons.indexOf(current) + 1];
+  if (!nextSeason) return null;
+  const nextList = (m.episodes[nextSeason] || []).map(Number).sort((a, b) => a - b);
+  return nextList.length ? { season: Number(nextSeason), episode: nextList[0] } : null;
+}
+
+function handlePlaybackEnded() {
+  finishPresence({ progress: 100 });
+  const context = currentPlayback;
+  if (!context) return;
+  currentPlayback = null;
+  const m = mediaCache.find(x => x.id === context.id);
+  const next = m && m.type === 'show' ? nextEpisodeOf(m, context.season, context.episode) : null;
+  if (next) {
+    progressStore[m.id] = { time: 0, duration: 0, season: next.season, episode: next.episode, updatedAt: Date.now() };
+    writeProgress();
+  } else {
+    deleteProgress(context.id);
+  }
+  render();
+}
+
+function continueLabel(m, entry) {
+  const time = Number(entry.time) || 0;
+  const duration = Number(entry.duration) || 0;
+  if (m.type === 'show' && entry.season) {
+    const where = `S${entry.season} · E${entry.episode}`;
+    if (time <= 0) return `${where} · Next up`;
+    return duration ? `${where} · ${formatTime(time)} / ${formatTime(duration)}` : `${where} · ${formatTime(time)}`;
+  }
+  if (time <= 0) return 'Ready to play';
+  return duration ? `${formatTime(time)} / ${formatTime(duration)}` : formatTime(time);
+}
+
+function continueCard(m, entry) {
+  const col = document.createElement('div');
+  col.className = 'col';
+  const time = Number(entry.time) || 0;
+  const duration = Number(entry.duration) || 0;
+  const percent = duration > 0 ? Math.max(0, Math.min(100, Math.round((time / duration) * 100))) : 0;
+  col.innerHTML = `
+    <div class="card h-100 position-relative continue-card">
+      <button class="continue-remove" onclick="dismissProgress('${m.id}')" title="Remove from Continue Watching" aria-label="Remove ${escapeHtml(m.title)} from Continue Watching">✕</button>
+      <img class="cover" src="${escapeHtml(m.cover || 'placeholder-cover.svg')}" alt="${escapeHtml(m.title)}"
+           onerror="this.onerror=null;this.src='placeholder-cover.svg'">
+      <div class="card-body">
+        <h6 class="card-title">${escapeHtml(m.title)}</h6>
+        <div class="card-meta">${escapeHtml(continueLabel(m, entry))}</div>
+        <div class="progress" role="progressbar" aria-label="Playback progress" aria-valuenow="${percent}" aria-valuemin="0" aria-valuemax="100">
+          <div class="progress-bar" style="width:${percent}%"></div>
+        </div>
+        <div class="d-grid gap-2">
+          <button class="btn btn-primary btn-sm" onclick="playMedia('${m.id}')">Resume</button>
+        </div>
+      </div>
+    </div>
+  `;
+  return col;
+}
+
+function renderContinue() {
+  if (!continueSection || !continueGrid) return;
+  const entries = Object.entries(progressStore)
+    .map(([id, entry]) => ({ m: mediaCache.find(x => x.id === id), entry }))
+    .filter(({ m, entry }) => m && entry && Number(entry.updatedAt) > 0)
+    .sort((a, b) => Number(b.entry.updatedAt) - Number(a.entry.updatedAt));
+  continueGrid.replaceChildren(...entries.map(({ m, entry }) => continueCard(m, entry)));
+  continueSection.hidden = entries.length === 0;
+}
+
+window.dismissProgress = (id) => {
+  deleteProgress(id);
+  render();
+};
+
 function getFiltered() {
   let m = [...mediaCache];
   if (currentType !== 'all') m = m.filter(x => x.type === currentType);
@@ -536,7 +691,7 @@ function card(m) {
         </div>
         <div class="d-grid gap-2">
           <button class="btn btn-primary btn-sm" onclick="playMedia('${m.id}')">
-            ${m.watched ? 'Rewatch' : m.type === 'movie' ? 'Watch Movie' : 'Watch Show'}
+            ${m.watched ? 'Rewatch' : progressStore[m.id] ? 'Resume' : m.type === 'movie' ? 'Watch Movie' : 'Watch Show'}
           </button>
           <button class="btn btn-outline-secondary btn-sm" onclick="toggleWatched('${m.id}')">
             ${m.watched ? 'Unwatch' : 'Mark Watched'}
@@ -561,10 +716,12 @@ function render() {
   const watched = mediaCache.filter(m => m.watched).length;
 
   statsEl.textContent = `${media.length} of ${total} (${movies} movies, ${shows} shows, ${watched} watched)${hideWatched ? ' · Watched hidden' : ''}`;
+  renderContinue();
 }
 
 async function loadVideo(m, season, episode) {
   const requestId = ++playbackRequestId;
+  savePlaybackProgress();
   playbackVideo.pause();
   playbackVideo.removeAttribute('src');
   playbackVideo.replaceChildren();
@@ -581,7 +738,25 @@ async function loadVideo(m, season, episode) {
       playbackVideo.appendChild(t);
     }
 
+    const resumeAt = resumePointFor(m, season, episode);
+    if (resumeAt) {
+      const seek = () => {
+        playbackVideo.removeEventListener('loadedmetadata', seek);
+        if (requestId !== playbackRequestId) return;
+        const duration = Number(playbackVideo.duration);
+        if (!Number.isFinite(duration) || duration <= 0 || resumeAt >= duration - 5) return;
+        playbackVideo.currentTime = resumeAt;
+        setPlaybackStatus(`Resuming at ${formatTime(resumeAt)}`);
+        window.setTimeout(() => {
+          if (playbackStatus?.textContent?.startsWith('Resuming')) setPlaybackStatus('');
+        }, 3000);
+      };
+      playbackVideo.addEventListener('loadedmetadata', seek);
+    }
+
     playbackVideo.src = API + r.video;
+    currentPlayback = { id: m.id, type: m.type, season, episode };
+    lastProgressSave = Date.now();
     currentPresence = buildPresence({ ...m, season, episode }, 'watching', 0);
     keepPresenceTokenFresh();
     void sendPresence(currentPresence);
@@ -612,15 +787,20 @@ window.playMedia = async (id) => {
   picker.style.display = m.type === 'show' ? 'flex' : 'none';
   playbackModal.show();
   if (m.type !== 'show') return loadVideo(m);
+  const saved = progressStore[m.id];
   const play = () => loadVideo(m, +seasonSel.value, +epSel.value);
-  const fill = () => {
-    epSel.replaceChildren(...m.episodes[seasonSel.value].map(n => new Option(`Episode ${n}`, n)));
-    play();
+  const fillEpisodes = (season, preferred) => {
+    const list = (m.episodes[season] || []).map(Number).sort((a, b) => a - b);
+    epSel.replaceChildren(...list.map(n => new Option(`Episode ${n}`, n)));
+    if (preferred != null && list.includes(Number(preferred))) epSel.value = String(preferred);
   };
-  seasonSel.replaceChildren(...Object.keys(m.episodes).sort((a, b) => a - b).map(n => new Option(`Season ${n}`, n)));
-  seasonSel.onchange = fill;
+  const seasons = Object.keys(m.episodes).sort((a, b) => a - b);
+  seasonSel.replaceChildren(...seasons.map(n => new Option(`Season ${n}`, n)));
+  if (saved?.season != null && seasons.includes(String(saved.season))) seasonSel.value = String(saved.season);
+  fillEpisodes(seasonSel.value, saved?.episode);
+  seasonSel.onchange = () => { fillEpisodes(seasonSel.value); play(); };
   epSel.onchange = play;
-  fill();
+  play();
 };
 
 window.toggleWatched = async (id) => {
