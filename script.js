@@ -27,6 +27,15 @@ let mediaCache = [
   "tmdb_id": 1083381
  },
  {
+  "id": "57c1d9b81a",
+  "type": "movie",
+  "title": "Jurassic Park",
+  "year": 1993,
+  "rating": 8.0,
+  "cover": "https://image.tmdb.org/t/p/w300/oU7Oq2kFAAlGqbU4VoAE36g4hoI.jpg",
+  "tmdb_id": 329
+ },
+ {
   "id": "a183b59100",
   "type": "movie",
   "title": "Puss in Boots: The Last Wish",
