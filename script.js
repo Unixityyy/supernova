@@ -9,8 +9,7 @@ const K = (name) => `supernova:${name}`;
 let hideWatched = localStorage.getItem(K('watched')) === 'true';
 let currentType = 'all';
 let currentSort = 'title';
-let hevcWarningDismissed = localStorage.getItem(K('hevc_dismissed')) === 'true';
-let hevcTested = localStorage.getItem(K('hevc_tested')) === 'true';
+let searchQuery = '';
 let currentPresence = null;
 let playbackRequestId = 0;
 let presenceTokenRefreshTimer = null;
@@ -139,7 +138,18 @@ let mediaCache = [
  }
 ];
 // CATALOG:END
-const API = 'https://supernova.unixityyy.dev';
+const DEFAULT_API = 'https://supernova.unixityyy.dev';
+let API = DEFAULT_API;
+
+async function loadConfig() {
+  try {
+    const res = await fetch('config.json', { cache: 'no-store' });
+    if (!res.ok) return;
+    const cfg = await res.json();
+    const url = typeof cfg.backendUrl === 'string' ? cfg.backendUrl.trim() : '';
+    if (url) API = url.replace(/\/+$/, '');
+  } catch { /* keep the built-in default */ }
+}
 
 async function api(path, body) {
   const token = await getValidAccessToken();
@@ -161,7 +171,6 @@ const TAGLINES = [
 ];
 
 const grid = document.getElementById('media-grid');
-const typeFilter = document.getElementById('typeFilter');
 const sortFilter = document.getElementById('sortFilter');
 const watchedToggle = document.getElementById('watchedToggle');
 const taglineEl = document.getElementById('tagline');
@@ -169,11 +178,29 @@ const statsEl = document.getElementById('stats');
 const authStatus = document.getElementById('auth-status');
 const continueSection = document.getElementById('continue-section');
 const continueGrid = document.getElementById('continue-grid');
+const searchInput = document.getElementById('searchInput');
+const searchClear = document.getElementById('searchClear');
+const searchKbd = document.getElementById('searchKbd');
+const emptyState = document.getElementById('empty-state');
+const emptyCopy = document.getElementById('empty-copy');
+const typeButtons = [...document.querySelectorAll('.seg')];
 
 let addMediaModal, playbackModal, playbackVideo, playbackTitle, playbackAuthRequired, playbackLoginBtn, playbackStatus;
 
-function init() {
+function dialogController(el) {
+  return {
+    show() { if (!el.open) el.showModal(); },
+    hide() { if (el.open) el.close(); },
+  };
+}
+
+async function init() {
   taglineEl.textContent = TAGLINES[Math.floor(Math.random() * TAGLINES.length)];
+
+  document.querySelectorAll('.sn-dialog').forEach((dlg) => {
+    dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+    dlg.querySelectorAll('[data-close]').forEach((btn) => { btn.onclick = () => dlg.close(); });
+  });
 
   watchedToggle.checked = hideWatched;
   watchedToggle.onchange = () => {
@@ -181,17 +208,47 @@ function init() {
     localStorage.setItem(K('watched'), hideWatched);
     render();
   };
-  typeFilter.onchange = () => { currentType = typeFilter.value; render(); };
+
+  typeButtons.forEach((btn) => {
+    const active = btn.dataset.type === currentType;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-pressed', String(active));
+    btn.onclick = () => {
+      currentType = btn.dataset.type;
+      typeButtons.forEach((b) => {
+        const on = b === btn;
+        b.classList.toggle('is-active', on);
+        b.setAttribute('aria-pressed', String(on));
+      });
+      render();
+    };
+  });
+
   sortFilter.onchange = () => { currentSort = sortFilter.value; render(); };
+
+  searchInput.addEventListener('input', applySearch);
+  searchInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { searchInput.value = ''; applySearch(); searchInput.blur(); }
+  });
+  searchClear.onclick = () => { searchInput.value = ''; applySearch(); searchInput.focus(); };
+  document.getElementById('empty-reset').onclick = resetFilters;
+
+  document.addEventListener('keydown', (e) => {
+    const el = e.target;
+    const typing = el instanceof HTMLElement && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable);
+    if (e.key === '/' && !typing) { e.preventDefault(); searchInput.focus(); }
+  });
+
+  await loadConfig();
 
   initAuth();
   loadMedia();
 
   const addModalEl = document.getElementById('addMediaModal');
   const playModalEl = document.getElementById('playbackModal');
-  if (addModalEl) addMediaModal = new bootstrap.Modal(addModalEl);
+  if (addModalEl) addMediaModal = dialogController(addModalEl);
   if (playModalEl) {
-    playbackModal = new bootstrap.Modal(playModalEl);
+    playbackModal = dialogController(playModalEl);
     playbackVideo = document.getElementById('playbackVideo');
     playbackTitle = document.getElementById('playbackTitle');
     playbackAuthRequired = document.getElementById('playbackAuthRequired');
@@ -214,7 +271,7 @@ function init() {
       savePlaybackProgress();
     });
 
-    playModalEl.addEventListener('hidden.bs.modal', () => {
+    playModalEl.addEventListener('close', () => {
       savePlaybackProgress();
       currentPlayback = null;
       playbackRequestId += 1;
@@ -305,21 +362,20 @@ async function updateAuthUI() {
   const base = getGR2Base();
 
   if (user && token) {
+    const name = user.name || user.preferred_username || user.sub || 'Account';
+    const initial = String(name).trim().charAt(0).toUpperCase() || '•';
     authStatus.innerHTML = `
-      <div class="d-flex align-items-center gap-2">
-        <span class="text-muted small">Signed in as</span>
-        <strong class="text-truncate" style="max-width: 150px;">${escapeHtml(user.name || user.preferred_username || user.sub || '')}</strong>
-        <button class="btn btn-outline-secondary btn-sm" onclick="changeGR2()" title="Change GR2 URL">GR2</button>
-        <button class="btn btn-outline-danger btn-sm" onclick="doLogout()">Logout</button>
+      <div class="user-chip" title="Signed in as ${escapeHtml(name)}">
+        <span class="avatar" aria-hidden="true">${escapeHtml(initial)}</span>
+        <span class="user-name">${escapeHtml(name)}</span>
       </div>
+      <button class="btn btn-icon" type="button" onclick="changeGR2()" title="GR2 server" aria-label="GR2 server settings">⚙</button>
+      <button class="btn btn-ghost btn-sm" type="button" onclick="doLogout()">Sign out</button>
     `;
   } else {
     authStatus.innerHTML = `
-      <div class="d-flex align-items-center gap-2">
-        ${base ? `<span class="text-muted small d-none d-sm-inline">${escapeHtml(base)}</span>` : ''}
-        <button class="btn btn-outline-secondary btn-sm" onclick="changeGR2()" title="Change GR2 URL">GR2</button>
-        <button class="btn btn-primary btn-sm" onclick="doLogin()">Login with GR2</button>
-      </div>
+      <button class="btn btn-icon" type="button" onclick="changeGR2()" title="GR2 server" aria-label="GR2 server settings">⚙</button>
+      <button class="btn btn-primary btn-sm" type="button" onclick="doLogin()">${base ? 'Sign in' : 'Connect GR2'}</button>
     `;
   }
 }
@@ -402,136 +458,6 @@ function setPlaybackStatus(message) {
   playbackStatus.textContent = message;
   playbackStatus.style.display = message ? 'block' : 'none';
 }
-
-function checkHEVCSupport() {
-  if (hevcWarningDismissed) return;
-
-  const ua = navigator.userAgent.toLowerCase();
-  const isChrome = ua.includes('chrome') || ua.includes('chromium');
-  const isSafari = ua.includes('safari') && !isChrome;
-  const isEdge = ua.includes('edg');
-  const isChromebook = ua.includes('cros');
-
-  const canPlayHEVC = isChromebook || isChrome || isEdge || isSafari;
-
-  if (!canPlayHEVC) {
-    showHEVCWarning();
-  } else if (!hevcTested) {
-    showHEVCTestButton();
-  }
-}
-
-function showHEVCWarning() {
-  const warning = document.createElement('div');
-  warning.id = 'hevc-warning';
-  warning.style.cssText = `
-    position: fixed; top: 1rem; left: 50%; transform: translateX(-50%);
-    z-index: 9999; max-width: 90vw; width: 500px;
-    background: #1a1a1a; border: 2px solid #ff6b00; border-radius: 12px;
-    padding: 1rem; box-shadow: 0 8px 32px rgba(0,0,0,.5), 0 0 20px rgba(255,107,0,.2);
-  `;
-  warning.innerHTML = `
-    <div style="display: flex; align-items: flex-start; gap: .75rem; color: #f0f0f0;">
-      <svg width="24" height="24" fill="none" stroke="#ff6b00" stroke-width="2" viewBox="0 0 24 24" style="flex-shrink: 0; margin-top: .1rem;">
-        <path d="M12 9v4M12 17h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
-      </svg>
-      <div style="flex: 1;">
-        <strong style="color: #ffcc00;">HEVC Playback Warning</strong>
-        <p style="margin: .5rem 0 0; font-size: .85rem; color: #ccc;">
-          This library uses HEVC (H.265) video. This browser may not support it.
-          Works best on Chromebooks, Chrome, Edge, and Safari.
-        </p>
-      </div>
-      <button onclick="dismissHEVCWarning()" style="
-        background: #ff6b00; border: none; color: #000; font-weight: 700;
-        padding: .4rem .8rem; border-radius: 6px; cursor: pointer; font-size: .8rem;
-        flex-shrink: 0;
-      ">Got it</button>
-    </div>
-  `;
-  document.body.appendChild(warning);
-}
-
-function showHEVCTestButton() {
-  const btn = document.createElement('div');
-  btn.id = 'hevc-test-btn';
-  btn.style.cssText = `
-    position: fixed; bottom: 1.5rem; right: 1.5rem; z-index: 999;
-    background: linear-gradient(135deg, #ff6b00, #cc5600); color: #000;
-    font-weight: 700; padding: .75rem 1.25rem; border-radius: 10px;
-    cursor: pointer; font-size: .85rem; box-shadow: 0 4px 20px rgba(255,107,0,.3);
-  `;
-  btn.textContent = 'Test HEVC Playback';
-  btn.onclick = runHEVCTest;
-  document.body.appendChild(btn);
-}
-
-function runHEVCTest() {
-  document.getElementById('hevc-test-btn')?.remove();
-
-  const modal = document.createElement('div');
-  modal.id = 'hevc-test-modal';
-  modal.style.cssText = `
-    position: fixed; inset: 0; z-index: 10000;
-    background: rgba(0,0,0,.9); display: flex; align-items: center; justify-content: center;
-  `;
-  modal.innerHTML = `
-    <div style="background: #1a1a1a; border: 1px solid #333; border-radius: 16px; padding: 2rem; max-width: 90vw; width: 500px; text-align: center; color: #f0f0f0;">
-      <div style="font-size: 3rem; margin-bottom: 1rem;">🧪</div>
-      <h3 style="margin-bottom: .5rem; color: #ffcc00;">HEVC Playback Test</h3>
-      <p style="color: #ccc; margin-bottom: 1.5rem;">Playing a 3-second HEVC sample...</p>
-      <video id="hevc-test-video" controls muted playsinline style="max-width: 100%; background: #000; border-radius: 8px;"></video>
-      <p id="hevc-test-status" style="margin-top: 1rem; font-size: .9rem; color: #888;">Loading...</p>
-      <button onclick="closeHEVCTest()" style="
-        margin-top: 1.5rem; background: #ff6b00; border: none; color: #000;
-        font-weight: 700; padding: .5rem 1.5rem; border-radius: 8px; cursor: pointer;
-      ">Close</button>
-    </div>
-  `;
-  document.body.appendChild(modal);
-
-  const video = document.getElementById('hevc-test-video');
-  video.src = 'test/hevc-sample.mp4';
-  video.addEventListener('error', hevcTestFailed);
-  video.addEventListener('loadeddata', () => {
-    if (video.videoWidth > 0) hevcTestSuccess();
-    else hevcTestFailed();
-  });
-
-  setTimeout(() => {
-    const status = document.getElementById('hevc-test-status');
-    if (status && status.textContent === 'Loading...') hevcTestFailed();
-  }, 10000);
-}
-
-window.hevcTestSuccess = () => {
-  const status = document.getElementById('hevc-test-status');
-  if (status) {
-    status.textContent = '✅ HEVC playback works!';
-    status.style.color = '#4ade80';
-  }
-  localStorage.setItem(K('hevc_tested'), 'true');
-  hevcTested = true;
-};
-
-window.hevcTestFailed = () => {
-  const status = document.getElementById('hevc-test-status');
-  if (status) {
-    status.textContent = '❌ HEVC playback failed — this browser cannot play HEVC';
-    status.style.color = '#f87171';
-  }
-  localStorage.setItem(K('hevc_tested'), 'true');
-  hevcTested = true;
-  setTimeout(() => { if (!hevcWarningDismissed) showHEVCWarning(); }, 2000);
-};
-
-window.closeHEVCTest = () => document.getElementById('hevc-test-modal')?.remove();
-
-window.dismissHEVCWarning = () => {
-  document.getElementById('hevc-warning')?.remove();
-  localStorage.setItem(K('hevc_dismissed'), 'true');
-  hevcWarningDismissed = true;
-};
 
 /* ---------- Continue Watching ---------- */
 
@@ -730,29 +656,32 @@ function continueLabel(m, entry) {
 }
 
 function continueCard(m, entry) {
-  const col = document.createElement('div');
-  col.className = 'col';
+  const el = document.createElement('article');
+  el.className = 'media-card continue-card';
   const time = Number(entry.time) || 0;
   const duration = Number(entry.duration) || 0;
   const percent = duration > 0 ? Math.max(0, Math.min(100, Math.round((time / duration) * 100))) : 0;
-  col.innerHTML = `
-    <div class="card h-100 position-relative continue-card">
-      <button class="continue-remove" onclick="dismissProgress('${m.id}')" title="Remove from Continue Watching" aria-label="Remove ${escapeHtml(m.title)} from Continue Watching">✕</button>
-      <img class="cover" src="${escapeHtml(m.cover || 'placeholder-cover.svg')}" alt="${escapeHtml(m.title)}"
+  const where = m.type === 'show' && entry.season ? `S${entry.season} · E${entry.episode}` : '';
+  el.innerHTML = `
+    <div class="poster">
+      <img src="${escapeHtml(m.cover || 'placeholder-cover.svg')}" alt="${escapeHtml(m.title)} poster"
+           loading="lazy" decoding="async"
            onerror="this.onerror=null;this.src='placeholder-cover.svg'">
-      <div class="card-body">
-        <h6 class="card-title">${escapeHtml(m.title)}</h6>
-        <div class="card-meta">${escapeHtml(continueLabel(m, entry))}</div>
-        <div class="progress" role="progressbar" aria-label="Playback progress" aria-valuenow="${percent}" aria-valuemin="0" aria-valuemax="100">
-          <div class="progress-bar" style="width:${percent}%"></div>
-        </div>
-        <div class="d-grid gap-2">
-          <button class="btn btn-primary btn-sm" onclick="playMedia('${m.id}')">Resume</button>
-        </div>
+      ${where ? `<span class="episode-chip">${where}</span>` : ''}
+      <button class="continue-remove" type="button" onclick="dismissProgress('${m.id}')"
+              title="Remove from Continue Watching"
+              aria-label="Remove ${escapeHtml(m.title)} from Continue Watching">✕</button>
+      <div class="poster-progress" role="progressbar" aria-label="Playback progress"
+           aria-valuenow="${percent}" aria-valuemin="0" aria-valuemax="100">
+        <span style="width:${percent}%"></span>
       </div>
     </div>
-  `;
-  return col;
+    <h3 class="media-title">${escapeHtml(m.title)}</h3>
+    <div class="media-meta">${escapeHtml(continueLabel(m, entry))}</div>
+    <div class="media-actions">
+      <button class="btn btn-primary btn-sm" type="button" onclick="playMedia('${m.id}')">Resume</button>
+    </div>`;
+  return el;
 }
 
 function renderContinue() {
@@ -770,58 +699,105 @@ window.dismissProgress = (id) => {
   render();
 };
 
+function normalize(s) {
+  return String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+}
+
+function applySearch() {
+  searchQuery = searchInput.value.trim();
+  searchClear.hidden = !searchQuery;
+  searchKbd.hidden = !!searchQuery;
+  render();
+}
+
+function resetFilters() {
+  searchQuery = '';
+  searchInput.value = '';
+  searchClear.hidden = true;
+  searchKbd.hidden = false;
+  currentType = 'all';
+  hideWatched = false;
+  watchedToggle.checked = false;
+  localStorage.setItem(K('watched'), false);
+  typeButtons.forEach((b) => {
+    const on = b.dataset.type === 'all';
+    b.classList.toggle('is-active', on);
+    b.setAttribute('aria-pressed', String(on));
+  });
+  render();
+}
+
 function getFiltered() {
+  const q = normalize(searchQuery);
   let m = [...mediaCache];
   if (currentType !== 'all') m = m.filter(x => x.type === currentType);
   if (hideWatched) m = m.filter(x => !x.watched);
+  if (q) m = m.filter(x => normalize(x.title).includes(q));
   m.sort((a, b) => {
-    if (currentSort === 'year') return b.year - a.year;
-    if (currentSort === 'rating') return b.rating - a.rating;
-    return a.title.localeCompare(b.title);
+    if (currentSort === 'year') return (b.year || 0) - (a.year || 0);
+    if (currentSort === 'rating') return (b.rating || 0) - (a.rating || 0);
+    return a.title.localeCompare(b.title, undefined, { sensitivity: 'base' });
   });
   return m;
 }
 
 function card(m) {
-  const col = document.createElement('div');
-  col.className = 'col';
-  col.innerHTML = `
-    <div class="card h-100 position-relative">
-      ${m.watched ? '<span class="watched">✓ Watched</span>' : ''}
-      <img class="cover" src="${escapeHtml(m.cover || 'placeholder-cover.svg')}" alt="${escapeHtml(m.title)}"
+  const el = document.createElement('article');
+  el.className = 'media-card';
+  const resume = progressStore[m.id];
+  const action = m.watched ? 'Rewatch' : resume ? 'Resume' : 'Watch';
+  const rating = Number(m.rating);
+  const seasons = Number(m.seasons) || 1;
+  const kind = m.type === 'movie' ? 'Movie' : `${seasons} season${seasons === 1 ? '' : 's'}`;
+  el.innerHTML = `
+    <button class="poster" type="button" onclick="playMedia('${m.id}')" aria-label="Play ${escapeHtml(m.title)}">
+      <img src="${escapeHtml(m.cover || 'placeholder-cover.svg')}" alt="${escapeHtml(m.title)} poster"
+           loading="lazy" decoding="async"
            onerror="this.onerror=null;this.src='placeholder-cover.svg'">
-      <div class="card-body">
-        <h6 class="card-title">${escapeHtml(m.title)}</h6>
-        <div class="card-meta">
-          <span class="year">${m.year}${m.end ? "–" + m.end : ""}</span> · ${m.type === 'movie' ? 'Movie' : m.seasons + ' Seasons'} · <span class="rating">★ ${Number(m.rating || 0).toFixed(1)}</span>
-        </div>
-        <div class="d-grid gap-2">
-          <button class="btn btn-primary btn-sm" onclick="playMedia('${m.id}')">
-            ${m.watched ? 'Rewatch' : progressStore[m.id] ? 'Resume' : m.type === 'movie' ? 'Watch Movie' : 'Watch Show'}
-          </button>
-          <button class="btn btn-outline-secondary btn-sm" onclick="toggleWatched('${m.id}')">
-            ${m.watched ? 'Unwatch' : 'Mark Watched'}
-          </button>
-        </div>
-      </div>
+      ${rating > 0 ? `<span class="badge-rating">★ ${rating.toFixed(1)}</span>` : ''}
+      ${m.watched ? '<span class="badge-watched" aria-label="Watched">✓</span>' : ''}
+      <span class="poster-play" aria-hidden="true"><span>▶</span></span>
+    </button>
+    <h3 class="media-title">${escapeHtml(m.title)}</h3>
+    <div class="media-meta">
+      <span class="meta-year">${m.year}${m.end ? '–' + m.end : ''}</span>
+      <span class="meta-dot" aria-hidden="true"></span>
+      <span>${kind}</span>
     </div>
-  `;
-  return col;
+    <div class="media-actions">
+      <button class="btn btn-primary btn-sm" type="button" onclick="playMedia('${m.id}')">${action}</button>
+      <button class="btn btn-icon ${m.watched ? 'is-on' : ''}" type="button" onclick="toggleWatched('${m.id}')"
+              title="${m.watched ? 'Mark unwatched' : 'Mark watched'}"
+              aria-label="${m.watched ? 'Mark unwatched' : 'Mark watched'}"
+              aria-pressed="${m.watched ? 'true' : 'false'}">✓</button>
+    </div>`;
+  return el;
 }
 
 function render() {
   const media = getFiltered();
-  const addCard = grid.querySelector('.col:first-child');
-  grid.innerHTML = '';
-  grid.appendChild(addCard);
-  media.forEach(m => grid.appendChild(card(m)));
+  grid.replaceChildren(...media.map(card));
 
   const total = mediaCache.length;
   const movies = mediaCache.filter(m => m.type === 'movie').length;
   const shows = mediaCache.filter(m => m.type === 'show').length;
   const watched = mediaCache.filter(m => m.watched).length;
 
-  statsEl.textContent = `${media.length} of ${total} (${movies} movies, ${shows} shows, ${watched} watched)${hideWatched ? ' · Watched hidden' : ''}`;
+  const bits = [`<strong>${media.length}</strong> of ${total} titles`, `${movies} movies`, `${shows} shows`, `${watched} watched`];
+  if (searchQuery) bits.push(`matching “${escapeHtml(searchQuery)}”`);
+  if (hideWatched) bits.push('watched hidden');
+  statsEl.innerHTML = bits.join(' · ');
+
+  const empty = media.length === 0;
+  emptyState.hidden = !empty;
+  if (empty) {
+    emptyCopy.textContent = searchQuery
+      ? `No titles match “${searchQuery}”.`
+      : currentType === 'movie' ? 'No movies here yet.'
+      : currentType === 'show' ? 'No shows here yet.'
+      : 'The library is empty.';
+  }
+
   renderContinue();
 }
 
@@ -918,4 +894,4 @@ window.toggleWatched = async (id) => {
   } catch (err) { alert(err.message); }
 };
 
-init();
+init().catch((err) => { console.error('Supernova failed to start:', err); });

@@ -2,7 +2,18 @@ import {
   initGR2, login, logout, getValidAccessToken, getCurrentUser,
 } from '../auth.js';
 
-const API = 'https://supernova.unixityyy.dev';
+const DEFAULT_API = 'https://supernova.unixityyy.dev';
+let API = DEFAULT_API;
+
+async function loadConfig() {
+  try {
+    const res = await fetch('../config.json', { cache: 'no-store' });
+    if (!res.ok) return;
+    const cfg = await res.json();
+    const url = typeof cfg.backendUrl === 'string' ? cfg.backendUrl.trim() : '';
+    if (url) API = url.replace(/\/+$/, '');
+  } catch { /* keep the built-in default */ }
+}
 const root = document.getElementById('admin-root');
 const authStatus = document.getElementById('admin-auth-status');
 let overview = null;
@@ -259,6 +270,7 @@ async function loadOverview() {
 }
 
 async function init() {
+  await loadConfig();
   try { await initGR2(); } catch { /* not configured yet */ }
   const token = await getValidAccessToken();
   if (!token) {
@@ -279,4 +291,4 @@ async function init() {
   await loadOverview();
 }
 
-init();
+init().catch((err) => { console.error('Supernova admin failed to start:', err); });

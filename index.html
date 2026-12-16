@@ -1,133 +1,168 @@
 <!DOCTYPE html>
-<html lang="en" data-bs-theme="dark">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <title>Supernova</title>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Supernova — a private library of shows and movies.">
+  <meta name="theme-color" content="#0b0b0d">
+  <meta name="color-scheme" content="dark">
+  <meta property="og:title" content="Supernova">
+  <meta property="og:description" content="A private library of shows and movies.">
+  <meta property="og:type" content="website">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💥</text></svg>">
-  <link href="vendor/bootstrap.min.css" rel="stylesheet">
+  <link rel="preconnect" href="https://image.tmdb.org" crossorigin>
+  <link rel="dns-prefetch" href="https://image.tmdb.org">
   <link href="styles.css" rel="stylesheet">
-  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <script src="noguardian.js"></script>
 </head>
-<body>
-  <nav class="mb-4"></nav>
-  <div id="auth-status" class="mb-3 d-flex justify-content-end gap-2"></div>
+<body class="app">
+  <a class="skip-link" href="#library">Skip to library</a>
 
-  <div class="container py-4">
-    <header class="mb-4 text-center">
-      <h1>Supernova</h1>
-      <p class="tagline text-muted" id="tagline"></p>
-    </header>
-
-    <section id="continue-section" class="mb-4" hidden>
-      <div class="d-flex align-items-center gap-3 mb-3">
-        <h2 class="section-title h5 mb-0">Continue Watching</h2>
-        <span class="section-rule flex-grow-1"></span>
+  <header class="app-header">
+    <div class="app-header-inner">
+      <a class="brand" href="./" aria-label="Supernova home">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" focusable="false">
+            <defs>
+              <linearGradient id="novaGrad" x1="0" y1="0" x2="24" y2="24" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#ffd166"/><stop offset="1" stop-color="#ff6b00"/>
+              </linearGradient>
+            </defs>
+            <path fill="url(#novaGrad)" d="M12 1.5c.5 5.3 3.2 8 8.5 8.5-5.3.5-8 3.2-8.5 8.5-.5-5.3-3.2-8-8.5-8.5 5.3-.5 8-3.2 8.5-8.5Z"/>
+            <circle cx="19.5" cy="4.5" r="1.3" fill="#ffd166"/>
+            <circle cx="4.5" cy="19.5" r="1" fill="#ff8a1f"/>
+          </svg>
+        </span>
+        <span class="brand-name">Supernova</span>
+      </a>
+      <div class="header-tools">
+        <button id="addMediaBtn" class="btn btn-ghost btn-sm" type="button" aria-haspopup="dialog">
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            <path d="M8 1a1 1 0 0 1 1 1v5h5a1 1 0 1 1 0 2H9v5a1 1 0 1 1-2 0V9H2a1 1 0 1 1 0-2h5V2a1 1 0 0 1 1-1z"/>
+          </svg>
+          <span class="btn-label">Request</span>
+        </button>
+        <div id="auth-status" class="auth-slot"></div>
       </div>
-      <div id="continue-grid" class="row row-cols-1 row-cols-sm-2 row-cols-md-3 row-cols-lg-4 row-cols-xl-5 g-3"></div>
+    </div>
+  </header>
+
+  <main id="library" class="wrap">
+    <section class="hero">
+      <h1 class="hero-title">Supernova</h1>
+      <p class="tagline" id="tagline"></p>
     </section>
 
-    <div class="d-flex justify-content-center gap-2 flex-wrap mb-4">
-      <select id="typeFilter" class="form-select form-select-sm" style="width: auto; min-width: 140px;">
-        <option value="all">All</option>
-        <option value="movie">Movies</option>
-        <option value="show">Shows</option>
-      </select>
-      <select id="sortFilter" class="form-select form-select-sm" style="width: auto; min-width: 140px;">
-        <option value="title">Title</option>
-        <option value="year">Year</option>
-        <option value="rating">Rating</option>
-      </select>
-      <div class="form-check form-switch d-flex align-items-center">
-        <input class="form-check-input" type="checkbox" id="watchedToggle">
-        <label class="form-check-label ms-1" for="watchedToggle">Hide Watched</label>
+    <section id="continue-section" class="continue-section" hidden>
+      <div class="section-head">
+        <h2 class="section-title">Continue Watching</h2>
+        <span class="section-rule" aria-hidden="true"></span>
       </div>
+      <div id="continue-grid" class="media-grid media-grid--continue"></div>
+    </section>
+
+    <div class="toolbar" role="search">
+      <div class="search-field">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+          <circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14" stroke-linecap="round"/>
+        </svg>
+        <input id="searchInput" type="search" placeholder="Search titles" aria-label="Search titles"
+               autocomplete="off" autocapitalize="off" spellcheck="false">
+        <button id="searchClear" class="search-clear" type="button" aria-label="Clear search" hidden>✕</button>
+        <kbd id="searchKbd" class="search-kbd" aria-hidden="true">/</kbd>
+      </div>
+
+      <div class="segmented" role="group" aria-label="Filter by type">
+        <button class="seg is-active" type="button" data-type="all" aria-pressed="true">All</button>
+        <button class="seg" type="button" data-type="movie" aria-pressed="false">Movies</button>
+        <button class="seg" type="button" data-type="show" aria-pressed="false">Shows</button>
+      </div>
+
+      <label class="select-wrap">
+        <span class="sr-only">Sort by</span>
+        <select id="sortFilter">
+          <option value="title">Title A–Z</option>
+          <option value="year">Newest first</option>
+          <option value="rating">Top rated</option>
+        </select>
+      </label>
+
+      <label class="switch">
+        <input type="checkbox" id="watchedToggle">
+        <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+        <span class="switch-label">Hide watched</span>
+      </label>
     </div>
 
-    <div id="media-grid" class="row row-cols-1 row-cols-sm-2 row-cols-md-3 row-cols-lg-4 row-cols-xl-5 g-3">
-      <div class="col">
-        <a href="#" class="card add-card h-100" id="addMediaBtn">
-          <div class="d-flex flex-column align-items-center justify-content-center p-4 text-center h-100">
-            <svg width="40" height="40" fill="currentColor" class="mb-2" viewBox="0 0 16 16">
-              <path d="M8 0a1 1 0 0 1 1 1v6h6a1 1 0 1 1 0 2H9v6a1 1 0 1 1-2 0V9H1a1 1 0 1 1 0-2h6V1a1 1 0 0 1 1-1z"/>
-            </svg>
-            <h6 class="fw-bold mb-1">Request Media</h6>
-            <p class="small mb-0 opacity-75">Missing something?</p>
+    <p id="stats" class="stats" aria-live="polite"></p>
+
+    <div id="media-grid" class="media-grid"></div>
+
+    <div id="empty-state" class="empty-state" hidden>
+      <div class="empty-icon" aria-hidden="true">🔭</div>
+      <h2>Nothing in range</h2>
+      <p id="empty-copy">Try a different search or filter.</p>
+      <button id="empty-reset" class="btn btn-ghost" type="button">Clear filters</button>
+    </div>
+  </main>
+
+  <!-- Request media -->
+  <dialog id="addMediaModal" class="sn-dialog" aria-labelledby="addMediaTitle">
+    <div class="dialog-card">
+      <div class="dialog-head">
+        <h2 id="addMediaTitle" class="dialog-title">Request media</h2>
+        <button class="dialog-close" type="button" data-close aria-label="Close">✕</button>
+      </div>
+      <form id="addMediaForm" class="dialog-body">
+        <div class="field">
+          <label for="addTitle">Title</label>
+          <input type="text" id="addTitle" placeholder="e.g. Dune: Part Two" required>
+        </div>
+        <div class="field">
+          <label for="addType">Type</label>
+          <select id="addType">
+            <option value="movie">Movie</option>
+            <option value="show">Show</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="addYear">Year</label>
+          <input type="number" id="addYear" min="1900" max="2099" placeholder="2024" inputmode="numeric">
+        </div>
+        <div class="field" id="addSeasonsGroup" hidden>
+          <label for="addSeasons">Seasons</label>
+          <input type="number" id="addSeasons" min="1" max="99" value="1" inputmode="numeric">
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">Send request</button>
+        <p class="form-note">Requests notify the library owner. Titles appear after the next sync.</p>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- Player -->
+  <dialog id="playbackModal" class="sn-dialog sn-dialog--player" aria-labelledby="playbackTitle">
+    <div class="player">
+      <div class="player-head">
+        <h2 id="playbackTitle" class="player-title"></h2>
+        <div id="episodePicker" class="episode-picker" style="display:none">
+          <select id="seasonSelect" aria-label="Season"></select>
+          <select id="episodeSelect" aria-label="Episode"></select>
+        </div>
+        <button class="dialog-close" type="button" data-close aria-label="Close player">✕</button>
+      </div>
+      <div class="player-stage">
+        <video id="playbackVideo" crossorigin="anonymous" controls playsinline preload="none" autoplay></video>
+        <div id="playbackStatus" class="player-status" role="status" aria-live="polite" style="display:none">Buffering…</div>
+        <div id="playbackAuthRequired" class="player-auth" style="display:none">
+          <div>
+            <p>Sign in to watch</p>
+            <button class="btn btn-primary" type="button" id="playbackLoginBtn">Sign in with GR2</button>
           </div>
-        </a>
-      </div>
-    </div>
-
-    <p id="stats" class="text-center text-muted small mt-3"></p>
-  </div>
-
-  <!-- Add Media Modal -->
-  <div class="modal fade" id="addMediaModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-      <div class="modal-content">
-        <div class="modal-header border-bottom">
-          <h5 class="modal-title">Request Media</h5>
-          <button class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
-        </div>
-        <div class="modal-body">
-          <form id="addMediaForm">
-            <div class="mb-3">
-              <label class="form-label">Title</label>
-              <input type="text" class="form-control" id="addTitle" required>
-            </div>
-            <div class="mb-3">
-              <label class="form-label">Type</label>
-              <select class="form-select" id="addType">
-                <option value="movie">Movie</option>
-                <option value="show">Show</option>
-              </select>
-            </div>
-            <div class="mb-3">
-              <label class="form-label">Year</label>
-              <input type="number" class="form-control" id="addYear" min="1900" max="2099">
-            </div>
-            <div class="mb-3" id="addSeasonsGroup" style="display:none;">
-              <label class="form-label">Seasons</label>
-              <input type="number" class="form-control" id="addSeasons" min="1" max="99">
-            </div>
-            <button type="submit" class="btn btn-primary w-100">Send Request</button>
-          </form>
         </div>
       </div>
     </div>
-  </div>
-
-  <!-- Video Playback Modal -->
-  <div class="modal fade" id="playbackModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-fullscreen">
-      <div class="modal-content bg-black text-light border-0">
-        <div class="modal-header border-bottom">
-          <h5 class="modal-title" id="playbackTitle"></h5>
-          <button class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
-        </div>
-        <div class="modal-body p-0 d-flex flex-column" style="height: 70vh;">
-          <div id="episodePicker" class="gap-2 p-2 justify-content-center" style="display:none">
-            <select id="seasonSelect" class="form-select form-select-sm w-auto"></select>
-            <select id="episodeSelect" class="form-select form-select-sm w-auto"></select>
-          </div>
-          <div class="position-relative flex-grow-1" style="background: #000;">
-            <video id="playbackVideo" crossorigin="anonymous" controls playsinline preload="none" autoplay class="w-100 h-100 object-fit-contain"></video>
-            <div id="playbackStatus" class="position-absolute bottom-0 start-50 translate-middle-x mb-5 text-light bg-dark bg-opacity-75 rounded px-3 py-2" role="status" aria-live="polite" style="display:none; z-index:2; pointer-events:none;">Buffering…</div>
-            <div id="playbackAuthRequired" class="position-absolute inset-0 bg-black" style="display:none;">
-              <div class="text-center text-light">
-                <div class="mb-3">Sign in to watch</div>
-                <button class="btn btn-primary" onclick="location.href='#'" id="playbackLoginBtn">Login with GR2</button>
-              </div>
-            </div>
-          </div>
-        </div>
-        <div class="modal-footer border-top">
-          <button class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
-        </div>
-      </div>
-    </div>
-  </div>
+  </dialog>
 
   <script type="module" src="script.js"></script>
 </body>
