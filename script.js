@@ -27,6 +27,24 @@ let mediaCache = [
   "tmdb_id": 1083381
  },
  {
+  "id": "a183b59100",
+  "type": "movie",
+  "title": "Puss in Boots: The Last Wish",
+  "year": 2022,
+  "rating": 8.2,
+  "cover": "https://image.tmdb.org/t/p/w300/kuf6dutpsT0vSVehic3EZIqkOBt.jpg",
+  "tmdb_id": 315162
+ },
+ {
+  "id": "ff0ba1459d",
+  "type": "movie",
+  "title": "Talk to Me",
+  "year": 2023,
+  "rating": 7.1,
+  "cover": "https://image.tmdb.org/t/p/w300/kdPMUMJzyYAc4roD52qavX0nLIC.jpg",
+  "tmdb_id": 1008042
+ },
+ {
   "id": "c2a83a3b2a",
   "type": "show",
   "title": "Daredevil: Born Again",
