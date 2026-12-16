@@ -164,11 +164,34 @@ async function api(path, body) {
 }
 
 const TAGLINES = [
-  "Where stories go supernova 💥",
-  "Your personal cinema, burning bright",
-  "Curated explosions of narrative",
-  "Critical mass reached. Enjoy the show.",
+  () => `${mediaCache.length} titles in the vault`,
+  "your personal cinema, running on a raspberry pi",
+  "made with html, css, javascript, and <b><i>love</i></b>",
+  "unixityyy was here",
+  "so was pwr",
+  "no ads, no algorithm, just whatever got downloaded",
+  "spoiler alert: the movie ends",
+  "it's not buffering, it's building suspense",
+  "the credits are the best part",
+  "resume where you fell asleep",
+  "if it breaks, blame the tunnel",
+  "critically unacclaimed",
+  "1 seat, unlimited popcorn",
+  "no guardian, only vibes",
+  "yes teach this is educational",
+  "do not tell the MPAA",
+  "powered by a pi 4 and sheer will",
+  "cheese",
+  "skibidi dop dop dop yes yes",
+  "i use arch btw",
+  "coming soon: something you already own",
+  "the intermission is a snack break",
 ];
+
+function pickTagline() {
+  const t = TAGLINES[Math.floor(Math.random() * TAGLINES.length)];
+  return typeof t === 'function' ? t() : t;
+}
 
 const grid = document.getElementById('media-grid');
 const sortFilter = document.getElementById('sortFilter');
@@ -195,7 +218,7 @@ function dialogController(el) {
 }
 
 async function init() {
-  taglineEl.textContent = TAGLINES[Math.floor(Math.random() * TAGLINES.length)];
+  taglineEl.innerHTML = pickTagline();
 
   document.querySelectorAll('.sn-dialog').forEach((dlg) => {
     dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
