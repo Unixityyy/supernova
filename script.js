@@ -135,6 +135,59 @@ let mediaCache = [
     37
    ]
   }
+ },
+ {
+  "id": "aac437930a",
+  "type": "show",
+  "title": "The Mentalist",
+  "year": 2008,
+  "rating": 8.4,
+  "cover": "https://image.tmdb.org/t/p/w300/k0kMdO52LpC5JWgd0uWEH7gqcCe.jpg",
+  "tmdb_id": 5920,
+  "seasons": 2,
+  "episodes": {
+   "2": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14
+   ],
+   "1": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23
+   ]
+  }
  }
 ];
 // CATALOG:END
