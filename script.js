@@ -248,6 +248,7 @@ const TAGLINES = [
   "i use arch btw",
   "coming soon: something you already own",
   "the intermission is a snack break",
+  "dont fail art school. we know how that went last time."
 ];
 
 function pickTagline() {
