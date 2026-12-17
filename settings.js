@@ -4,21 +4,17 @@
 
   const STORAGE_KEY = 'supernova:settings';
   const DEFAULTS = Object.freeze({ confirmClose: false, tabCloak: false, cloakPreset: 'classroom' });
-  const makeIcon = (color, letter) => 'data:image/svg+xml,' + encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="13" fill="${color}"/><text x="32" y="44" text-anchor="middle" font-family="Arial,sans-serif" font-size="39" font-weight="700" fill="white">${letter}</text></svg>`
-  );
   const PRESETS = Object.freeze({
-    classroom: { name: 'Google Classroom', domain: 'classroom.google.com', title: 'Google Classroom', color: '#0f9d58', letter: 'C' },
-    classlink: { name: 'ClassLink', domain: 'launchpad.classlink.com', title: 'ClassLink', color: '#0b63ce', letter: 'C' },
-    drive: { name: 'Google Drive', domain: 'drive.google.com', title: 'My Drive - Google Drive', color: '#188038', letter: 'D' },
-    docs: { name: 'Google Docs', domain: 'docs.google.com', title: 'Untitled document - Google Docs', color: '#4285f4', letter: 'D' },
-    slides: { name: 'Google Slides', domain: 'docs.google.com', title: 'Untitled presentation - Google Slides', color: '#f4b400', letter: 'S' },
-    canvas: { name: 'Canvas', domain: 'canvas.instructure.com', title: 'Dashboard', color: '#e6252f', letter: 'C' },
-    schoology: { name: 'Schoology', domain: 'app.schoology.com', title: 'Schoology', color: '#0a67c7', letter: 'S' },
-    khan: { name: 'Khan Academy', domain: 'www.khanacademy.org', title: 'Khan Academy', color: '#14bf96', letter: 'K' },
-    powerschool: { name: 'PowerSchool', domain: 'powerschool.com', title: 'PowerSchool', color: '#1e3a8a', letter: 'P' },
+    classroom: { name: 'Google Classroom', domain: 'classroom.google.com', title: 'Google Classroom', favicon: '/settings/icons/classroom.png' },
+    classlink: { name: 'ClassLink', domain: 'launchpad.classlink.com', title: 'ClassLink', favicon: '/settings/icons/classlink.png' },
+    drive: { name: 'Google Drive', domain: 'drive.google.com', title: 'My Drive - Google Drive', favicon: '/settings/icons/drive.png' },
+    docs: { name: 'Google Docs', domain: 'docs.google.com', title: 'Untitled document - Google Docs', favicon: '/settings/icons/docs.png' },
+    slides: { name: 'Google Slides', domain: 'docs.google.com', title: 'Untitled presentation - Google Slides', favicon: '/settings/icons/slides.png' },
+    canvas: { name: 'Canvas', domain: 'canvas.instructure.com', title: 'Dashboard', favicon: '/settings/icons/canvas.png' },
+    schoology: { name: 'Schoology', domain: 'app.schoology.com', title: 'Schoology', favicon: '/settings/icons/schoology.ico' },
+    khan: { name: 'Khan Academy', domain: 'www.khanacademy.org', title: 'Khan Academy', favicon: '/settings/icons/khan.png' },
+    powerschool: { name: 'PowerSchool', domain: 'powerschool.com', title: 'PowerSchool', favicon: '/settings/icons/powerschool.png' },
   });
-  Object.values(PRESETS).forEach((preset) => { preset.favicon = makeIcon(preset.color, preset.letter); });
 
   function normalize(value) {
     const out = { ...DEFAULTS };
