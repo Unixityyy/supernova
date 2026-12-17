@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Settings — Supernova</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Supernova settings.">
+  <meta name="theme-color" content="#0b0b0d">
+  <meta name="color-scheme" content="dark">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💥</text></svg>">
+  <script src="../settings.js"></script>
+  <link href="../styles.css" rel="stylesheet">
+  <link href="settings.css" rel="stylesheet">
+</head>
+<body class="app settings-page">
+  <a class="skip-link" href="#settings-main">Skip to settings</a>
+  <header class="app-header">
+    <div class="app-header-inner">
+      <a class="brand" href="../" aria-label="Supernova home">
+        <img class="brand-mark" src="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💥</text></svg>" alt="" width="22" height="22">
+        <span class="brand-name">Supernova</span>
+      </a>
+      <div class="header-tools"><a class="btn btn-ghost btn-sm" href="../">← <span class="btn-label">Back to library</span></a></div>
+    </div>
+  </header>
+  <main id="settings-main" class="wrap settings-wrap">
+    <section class="settings-hero">
+      <span class="settings-eyebrow">Preferences</span>
+      <h1 class="settings-heading">Settings</h1>
+      <p class="settings-sub">Small tweaks for your Supernova session. Saved automatically on this device.</p>
+    </section>
+    <div class="settings-stack">
+      <section class="setting-card" aria-labelledby="cloak-heading">
+        <div class="setting-head">
+          <div><h2 id="cloak-heading">Tab Cloak</h2><p class="setting-desc">Change this tab’s title and icon to look like a school site.</p></div>
+          <label class="switch setting-switch"><span class="sr-only">Enable Tab Cloak</span><input id="cloakToggle" type="checkbox"><span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span></label>
+        </div>
+        <div class="tab-preview is-off" id="tabPreview" aria-hidden="true">
+          <div class="tab-strip"><div class="tab-active"><img id="previewFavicon" alt="" width="16" height="16"><span id="previewTabTitle" class="tab-text"></span><span class="tab-x">×</span></div></div>
+          <div class="tab-address"><span aria-hidden="true">🔒</span><span id="previewDomain"></span></div>
+        </div>
+        <div class="preset-heading"><span>Choose a disguise</span><span id="cloakStatus" class="setting-state">Off</span></div>
+        <div id="presetGrid" class="preset-grid" role="group" aria-label="Tab Cloak presets"></div>
+        <p class="setting-note">This changes the tab’s title and icon only. The address bar and page content stay the same.</p>
+      </section>
+      <section class="setting-card" aria-labelledby="close-heading">
+        <div class="setting-head">
+          <div><h2 id="close-heading">Confirm to Close</h2><p class="setting-desc">Ask before closing or leaving this tab.</p></div>
+          <label class="switch setting-switch"><span class="sr-only">Enable Confirm to Close</span><input id="confirmCloseToggle" type="checkbox"><span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span></label>
+        </div>
+        <p class="setting-note close-note">Uses your browser’s built-in prompt. Browsers control its wording and may only show it after you interact with the page.</p>
+      </section>
+    </div>
+    <footer class="settings-footer"><span id="saveStatus" role="status" aria-live="polite">Settings saved on this device</span><button id="resetSettings" class="btn btn-ghost btn-sm" type="button">Reset to defaults</button></footer>
+  </main>
+  <script src="settings.js"></script>
+</body>
+</html>

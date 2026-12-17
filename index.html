@@ -11,6 +11,7 @@
   <meta property="og:description" content="A private library of shows and movies.">
   <meta property="og:type" content="website">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💥</text></svg>">
+  <script src="settings.js"></script>
   <link rel="preconnect" href="https://image.tmdb.org" crossorigin>
   <link rel="dns-prefetch" href="https://image.tmdb.org">
   <link href="styles.css" rel="stylesheet">
@@ -26,6 +27,10 @@
         <span class="brand-name">Supernova</span>
       </a>
       <div class="header-tools">
+        <a class="btn btn-ghost btn-sm" href="./settings/" aria-label="Settings" title="Settings">
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2.5 4h6.2M12.3 4h1.2M2.5 8h2.2M8.3 8h5.2M2.5 12h6.2M12.3 12h1.2"/><circle cx="10.5" cy="4" r="1.6"/><circle cx="6.5" cy="8" r="1.6"/><circle cx="10.5" cy="12" r="1.6"/></svg>
+          <span class="btn-label">Settings</span>
+        </a>
         <button id="addMediaBtn" class="btn btn-ghost btn-sm" type="button" aria-haspopup="dialog">
           <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
             <path d="M8 1a1 1 0 0 1 1 1v5h5a1 1 0 1 1 0 2H9v5a1 1 0 1 1-2 0V9H2a1 1 0 1 1 0-2h5V2a1 1 0 0 1 1-1z"/>
