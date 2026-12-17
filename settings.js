@@ -5,11 +5,11 @@
   const STORAGE_KEY = 'supernova:settings';
   const DEFAULTS = Object.freeze({ confirmClose: false, tabCloak: false, cloakPreset: 'classroom' });
   const PRESETS = Object.freeze({
-    classroom: { name: 'Google Classroom', domain: 'classroom.google.com', title: 'Google Classroom', favicon: '/settings/icons/classroom.png' },
+    classroom: { name: 'Google Classroom', domain: 'classroom.google.com', title: 'Google Classroom', favicon: 'https://www.gstatic.com/classroom/ic_product_classroom_32.png' },
     classlink: { name: 'ClassLink', domain: 'launchpad.classlink.com', title: 'ClassLink', favicon: '/settings/icons/classlink.png' },
-    drive: { name: 'Google Drive', domain: 'drive.google.com', title: 'My Drive - Google Drive', favicon: '/settings/icons/drive.png' },
-    docs: { name: 'Google Docs', domain: 'docs.google.com', title: 'Untitled document - Google Docs', favicon: '/settings/icons/docs.svg' },
-    slides: { name: 'Google Slides', domain: 'docs.google.com', title: 'Untitled presentation - Google Slides', favicon: '/settings/icons/slides.svg' },
+    drive: { name: 'Google Drive', domain: 'drive.google.com', title: 'My Drive - Google Drive', favicon: 'https://drive.google.com/favicon.ico' },
+    docs: { name: 'Google Docs', domain: 'docs.google.com', title: 'Untitled document - Google Docs', favicon: 'https://docs.google.com/favicon.ico' },
+    slides: { name: 'Google Slides', domain: 'slides.google.com', title: 'Untitled presentation - Google Slides', favicon: 'https://slides.google.com/favicon.ico' },
     canvas: { name: 'Canvas', domain: 'canvas.instructure.com', title: 'Dashboard', favicon: '/settings/icons/canvas.png' },
     schoology: { name: 'Schoology', domain: 'app.schoology.com', title: 'Schoology', favicon: '/settings/icons/schoology.ico' },
     khan: { name: 'Khan Academy', domain: 'www.khanacademy.org', title: 'Khan Academy', favicon: '/settings/icons/khan.png' },
